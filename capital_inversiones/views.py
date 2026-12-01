@@ -1,5 +1,5 @@
 from django.shortcuts import render
-from django.contrib.auth.decorators import login_required
+from django.contrib.auth.decorators import login_required, permission_required
 from django.db.models import Sum, Count, Q, F, Case, When, Value
 from .models import Inversion, CatInversion, RendimientoInversion
 from .services.inversiones_service import InversionesReportService
@@ -10,6 +10,7 @@ import json
 
 
 @login_required
+@permission_required('capital_inversiones.view_inversion', raise_exception=True)
 def dashboard_inversiones(request):
     """
     Vista principal del dashboard de inversiones y capital
@@ -75,7 +76,7 @@ def dashboard_inversiones(request):
 
 
 @login_required
-@login_required
+@permission_required('capital_inversiones.view_inversion', raise_exception=True)
 def reporte_acumulado_sucursal(request):
     """
     Vista de reporte acumulado por sucursal
@@ -130,6 +131,7 @@ def reporte_acumulado_sucursal(request):
 
 
 @login_required
+@permission_required('capital_inversiones.view_inversion', raise_exception=True)
 def reporte_acumulado_categoria(request):
     """
     Vista de reporte acumulado por categoría de inversión
@@ -183,6 +185,7 @@ def reporte_acumulado_categoria(request):
 
 
 @login_required
+@permission_required('capital_inversiones.view_inversion', raise_exception=True)
 def reporte_rendimientos(request):
     """
     Vista de reporte de rendimientos de inversiones
@@ -241,6 +244,7 @@ def reporte_rendimientos(request):
 
 
 @login_required
+@permission_required('capital_inversiones.view_inversion', raise_exception=True)
 def api_balance_mensual(request):
     """
     API endpoint para obtener balance mensual (para gráficos)
@@ -283,6 +287,7 @@ def api_balance_mensual(request):
 
 
 @login_required
+@permission_required('capital_inversiones.view_inversion', raise_exception=True)
 def api_distribucion_categorias(request):
     """
     API endpoint para obtener distribución por categorías (para gráficos de pie)

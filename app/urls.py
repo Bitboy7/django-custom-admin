@@ -44,6 +44,11 @@ urlpatterns += i18n_patterns(
     path('admin/mi-perfil/', profile_settings_view, name='profile_settings'),
     path('asistente/', asistente_view, name='asistente'),
     path('asistente/api/chat/', asistente_chat_api, name='asistente_chat_api'),
+    # El login propio del admin solo pide contraseña: se envía al login con 2FA.
+    path(
+        'admin/login/',
+        RedirectView.as_view(pattern_name='two_factor:login', query_string=True),
+    ),
     path("admin/", admin.site.urls),
     path("admin/dashboard/", custom_admin_index, name='custom_admin_index'),
     path('manual/', user_manual_view, name='user_manual'),

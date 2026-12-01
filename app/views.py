@@ -105,6 +105,20 @@ def user_manual_view(request):
     return render(request, 'user_manual.html', context)
 
 
+def _json_for_script(value):
+    """JSON seguro para insertarse con ``|safe`` dentro de un ``<script>``.
+
+    ``json.dumps`` no escapa ``<``: un nombre de categoría con
+    ``</script><script>…`` rompería el bloque (XSS almacenado).
+    """
+    return (
+        json.dumps(value)
+        .replace('<', '\\u003c')
+        .replace('>', '\\u003e')
+        .replace('&', '\\u0026')
+    )
+
+
 def dashboard_callback(request, context):
     """
     Callback para el dashboard personalizado de Django Unfold
@@ -392,11 +406,11 @@ def dashboard_callback(request, context):
         'productos_vendidos': productos_mes,
         'productos_trend': productos_trend,
         'total_clientes': total_clientes,
-        'gastos_categorias_labels': json.dumps(gastos_categorias_labels),
-        'gastos_categorias_data': json.dumps(gastos_categorias_data),
-        'meses_labels': json.dumps(meses_labels),
-        'gastos_mensuales': json.dumps(gastos_mensuales),
-        'ventas_mensuales': json.dumps(ventas_mensuales),
+        'gastos_categorias_labels': _json_for_script(gastos_categorias_labels),
+        'gastos_categorias_data': _json_for_script(gastos_categorias_data),
+        'meses_labels': _json_for_script(meses_labels),
+        'gastos_mensuales': _json_for_script(gastos_mensuales),
+        'ventas_mensuales': _json_for_script(ventas_mensuales),
         'recent_activities': recent_activities,
         'total_users': total_users,
         'last_login': request.user.last_login,

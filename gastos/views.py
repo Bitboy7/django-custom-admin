@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path
 from django.conf import settings
 import threading
-from django.contrib.auth.decorators import login_required
+from django.contrib.auth.decorators import login_required, permission_required
 from django.db.models import Sum, Avg, Count, Max, Min
 from django.db.models.functions import TruncMonth, TruncWeek, TruncDay
 from django.http import HttpResponse, JsonResponse
@@ -46,6 +46,7 @@ def _hx_trigger_response(response, trigger_type, title, message):
     response['HX-Trigger'] = json.dumps(trigger_data)
     return response
 @login_required
+@permission_required('gastos.add_gastos', raise_exception=True)
 def ingresar_gasto_factura(request):
     """
     Vista para ingresar gastos a partir de una factura o estado de cuenta en PDF.
@@ -122,6 +123,7 @@ def ingresar_gasto_factura(request):
 
 
 @login_required
+@permission_required('gastos.add_gastos', raise_exception=True)
 def guardar_gasto_factura(request):
     """
     Guarda el gasto confirmado por el usuario.
@@ -153,6 +155,7 @@ def guardar_gasto_factura(request):
 
 
 @login_required
+@permission_required('gastos.add_gastos', raise_exception=True)
 def guardar_gastos_estado_cuenta(request):
     """
     Guarda m&uacute;ltiples gastos seleccionados desde un estado de cuenta.

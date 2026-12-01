@@ -475,6 +475,7 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django_otp.middleware.OTPMiddleware",  # 2FA: verifica OTP tras autenticación
+    "app.middleware.otp_required.OTPRequiredMiddleware",  # 2FA obligatorio en toda sesión
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     # Cache middlewares
@@ -564,6 +565,9 @@ AXES_VERBOSE             = False
 
 # ─── django-two-factor-auth ─────────────────────────────────────────────────
 LOGIN_URL          = 'two_factor:login'
+# 2FA obligatorio para toda sesión autenticada (OTPRequiredMiddleware).
+# Solo puede desactivarse en desarrollo: DEBUG=True y OTP_REQUIRED=False.
+OTP_REQUIRED = True if not DEBUG else os.getenv('OTP_REQUIRED', 'True').lower() in ['true', '1', 'yes']
 LOGIN_REDIRECT_URL = '/es/admin/'
 TWO_FACTOR_REMEMBER_COOKIE_AGE = 60 * 60 * 24 * 30  # 30 días si marca "recordar"
 

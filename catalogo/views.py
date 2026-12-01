@@ -1,3 +1,4 @@
+from django.contrib.auth.decorators import login_required
 from django.shortcuts import render, redirect
 from .models import Productor
 from .forms import ProductorForm
@@ -8,6 +9,7 @@ def index(request):
 def data(request):
     return render(request, 'data.html')
 
+@login_required
 def catalogo_list(request):
     return render(request, 'catalogo.html')
 
