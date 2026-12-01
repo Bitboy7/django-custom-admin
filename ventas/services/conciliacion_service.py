@@ -935,27 +935,47 @@ def _rehidratar_fila(fila, cliente):
     return fila
 
 
+def _normalizar_cliente_ids(cliente_id=None, cliente_ids=None):
+    """Une ``cliente_id`` (legado) y ``cliente_ids`` en una tupla ordenada y
+    sin duplicados de enteros positivos. Tupla vacía = todos los clientes."""
+    valores = list(cliente_ids or [])
+    if cliente_id:
+        valores.append(cliente_id)
+    ids = set()
+    for valor in valores:
+        try:
+            entero = int(valor)
+        except (TypeError, ValueError):
+            continue
+        if entero > 0:
+            ids.add(entero)
+    return tuple(sorted(ids))
+
+
 def conciliacion_global(
-    fecha_inicio=None, fecha_fin=None, cliente_id=None, sucursal_id=None
+    fecha_inicio=None, fecha_fin=None, cliente_id=None, sucursal_id=None,
+    cliente_ids=None,
 ):
     """Conciliación de los clientes activos (opcionalmente por periodo).
 
-    ``cliente_id`` limita el resultado a un cliente. ``sucursal_id`` limita a
-    documentos y pagos de esa sucursal. El resultado se cachea por rango de
-    fechas, cliente y sucursal (``ConciliacionCache``) para evitar recalcular
-    la conciliación de cada cliente en cada carga. Al leer del cache se
-    rehidrata cada fila con su cliente actual.
+    ``cliente_ids`` (o ``cliente_id`` por compatibilidad) limita el resultado
+    a uno o varios clientes. ``sucursal_id`` limita a documentos y pagos de
+    esa sucursal. El resultado se cachea por rango de fechas, clientes y
+    sucursal (``ConciliacionCache``) para evitar recalcular la conciliación de
+    cada cliente en cada carga. Al leer del cache se rehidrata cada fila con
+    su cliente actual.
     """
     from ..models import Cliente
     from .cache_service import ConciliacionCache
 
+    ids = _normalizar_cliente_ids(cliente_id, cliente_ids)
     qs = Cliente.objects.filter(activo=True)
-    if cliente_id:
-        qs = qs.filter(pk=cliente_id)
+    if ids:
+        qs = qs.filter(pk__in=ids)
     clientes = list(qs.order_by('nombre'))
 
     cacheadas = ConciliacionCache.get(
-        fecha_inicio, fecha_fin, cliente_id=cliente_id, sucursal_id=sucursal_id
+        fecha_inicio, fecha_fin, cliente_id=ids, sucursal_id=sucursal_id
     )
     if cacheadas is not None and len(cacheadas) == len(clientes):
         return [
@@ -968,7 +988,7 @@ def conciliacion_global(
         for c in clientes
     ]
     ConciliacionCache.set(
-        fecha_inicio, fecha_fin, cliente_id=cliente_id,
+        fecha_inicio, fecha_fin, cliente_id=ids,
         data=[_serializar_fila(f) for f in filas],
         sucursal_id=sucursal_id,
     )

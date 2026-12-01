@@ -484,13 +484,17 @@ class ClienteAdmin(ImportExportModelAdmin, ModelAdmin):
 
         inicio_raw = request.GET.get('fecha_inicio', '')
         fin_raw = request.GET.get('fecha_fin', '')
-        cliente_raw = request.GET.get('cliente_id', '')
+        selected_cliente_ids = []
+        for valor in request.GET.getlist('cliente_id'):
+            cliente_pk = _parse_id(valor)
+            if cliente_pk and cliente_pk not in selected_cliente_ids:
+                selected_cliente_ids.append(cliente_pk)
         sucursal_raw = request.GET.get('sucursal_id', '')
         selected_sucursal_id = _parse_id(sucursal_raw)
         filas_completas = conciliacion_global(
             fecha_inicio=_parse(inicio_raw),
             fecha_fin=_parse(fin_raw),
-            cliente_id=_parse_id(cliente_raw),
+            cliente_ids=selected_cliente_ids,
             sucursal_id=selected_sucursal_id,
         )
         monedas = monedas_disponibles_conciliacion(filas_completas)
@@ -531,7 +535,7 @@ class ClienteAdmin(ImportExportModelAdmin, ModelAdmin):
         filtros_activos = any((
             inicio_raw,
             fin_raw,
-            cliente_raw,
+            selected_cliente_ids,
             selected_sucursal_id,
             selected_moneda,
             selected_estado_saldo,
@@ -540,9 +544,11 @@ class ClienteAdmin(ImportExportModelAdmin, ModelAdmin):
         clientes = Cliente.objects.filter(activo=True).order_by('nombre')
         sucursales = Sucursal.objects.all().order_by('nombre')
         filtros_texto = []
-        cliente_sel = next((c for c in clientes if str(c.id) == cliente_raw), None)
-        if cliente_sel:
-            filtros_texto.append(('Cliente', cliente_sel.nombre))
+        clientes_sel = [c.nombre for c in clientes if c.id in selected_cliente_ids]
+        if len(clientes_sel) == 1:
+            filtros_texto.append(('Cliente', clientes_sel[0]))
+        elif clientes_sel:
+            filtros_texto.append((f'Clientes ({len(clientes_sel)})', ', '.join(clientes_sel)))
         sucursal_sel = next((x for x in sucursales if x.id == selected_sucursal_id), None)
         if sucursal_sel:
             filtros_texto.append(('Sucursal', sucursal_sel.nombre))
@@ -561,7 +567,7 @@ class ClienteAdmin(ImportExportModelAdmin, ModelAdmin):
             fecha_inicio=inicio_raw,
             fecha_fin=fin_raw,
             clientes=clientes,
-            selected_cliente_id=cliente_raw,
+            selected_cliente_ids=selected_cliente_ids,
             sucursales=sucursales,
             selected_sucursal_id=sucursal_raw,
             monedas=monedas,

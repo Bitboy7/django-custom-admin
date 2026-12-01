@@ -3327,6 +3327,34 @@ class ConciliacionSaldoYCacheTest(ReporteCobranzaBaseTest):
 
         self.assertEqual([f['cliente'].pk for f in filas], [cliente_a.pk])
 
+    def test_conciliacion_global_filtra_por_varios_clientes(self):
+        """``cliente_ids`` permite ver la conciliación de varios clientes."""
+        from ventas.services.conciliacion_service import conciliacion_global
+
+        cliente_a = self._cliente('Cliente Multi A')
+        self._cliente('Cliente Multi B')
+        cliente_c = self._cliente('Cliente Multi C')
+
+        filas = conciliacion_global(cliente_ids=[cliente_c.pk, cliente_a.pk, 'x'])
+
+        self.assertEqual(
+            [f['cliente'].pk for f in filas], [cliente_a.pk, cliente_c.pk]
+        )
+
+    def test_conciliacion_cache_distingue_conjuntos_de_clientes(self):
+        """La key del cache depende del conjunto (sin importar orden)."""
+        from ventas.services.cache_service import ConciliacionCache
+
+        k1 = ConciliacionCache._make_key(None, None, cliente_id=(3, 1))
+        k2 = ConciliacionCache._make_key(None, None, cliente_id=[1, 3])
+        k3 = ConciliacionCache._make_key(None, None, cliente_id=(1,))
+        k4 = ConciliacionCache._make_key(None, None, cliente_id=())
+        self.assertEqual(k1, k2)
+        self.assertNotEqual(k1, k3)
+        self.assertIn('_all_', k4)
+        largo = ConciliacionCache._make_key(None, None, cliente_id=range(1000, 1100))
+        self.assertLess(len(largo), 200)
+
     def test_conciliacion_global_cachea_por_rango(self):
         """La segunda llamada con el mismo rango no recalcula por cliente: solo
         reevalúa la lista de clientes (1 consulta) y rehidrata desde el cache."""
@@ -4135,6 +4163,28 @@ class ReportesExportTest(ReporteCobranzaBaseTest):
         self.assertIn('Nota de Crédito sin venta', tipos)
         nc = next(i for i in datos['incidencias'] if i['tipo'] == 'Nota de Crédito sin venta')
         self.assertIn('sin UUID', nc['accion'])
+
+    def test_reporte_conciliacion_con_varios_clientes(self):
+        datos, filtros = self._cliente_admin()._conciliacion_reporte(
+            self._request(
+                f'cliente_id={self.cliente_a.pk}&cliente_id={self.cliente_b.pk}'
+            )
+        )
+        etiqueta, valor = filtros[0]
+        self.assertEqual(etiqueta, 'Clientes (2)')
+        self.assertIn(self.cliente_a.nombre, valor)
+        self.assertIn(self.cliente_b.nombre, valor)
+
+        contexto = self._cliente_admin()._conciliacion_filtrada(
+            self._request(
+                f'cliente_id={self.cliente_a.pk}&cliente_id={self.cliente_b.pk}'
+            )
+        )
+        self.assertEqual(
+            {f['cliente'].pk for f in contexto['filas']},
+            {self.cliente_a.pk, self.cliente_b.pk},
+        )
+        self.assertTrue(contexto['filtros_activos'])
 
     def test_descargas_de_conciliacion(self):
         import io

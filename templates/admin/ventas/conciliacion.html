@@ -77,15 +77,42 @@
     </div>
 
     <form class="conc-filters" method="get">
-      <label class="conc-filter">
-        <span>Cliente</span>
-        <select name="cliente_id" class="conc-filter-select">
-          <option value="">Todos los clientes</option>
-          {% for c in clientes %}
-          <option value="{{ c.id }}" {% if c.id|stringformat:"s" == selected_cliente_id %}selected{% endif %}>{{ c.nombre }}</option>
-          {% endfor %}
-        </select>
-      </label>
+      <div class="conc-filter conc-multi" data-conc-multi>
+        <span id="conc-multi-label">Clientes</span>
+        <button type="button" class="conc-filter-select conc-multi-trigger"
+                data-conc-multi-trigger
+                aria-haspopup="true"
+                aria-expanded="false"
+                aria-controls="conc-multi-panel"
+                aria-labelledby="conc-multi-label conc-multi-summary">
+          <span class="conc-multi-summary" id="conc-multi-summary" data-conc-multi-summary
+                data-empty="Todos los clientes">Todos los clientes</span>
+          <i class="fas fa-chevron-down" aria-hidden="true"></i>
+        </button>
+        <div class="conc-multi-panel" id="conc-multi-panel" data-conc-multi-panel hidden>
+          <input type="search" class="conc-multi-search" data-conc-multi-search
+                 placeholder="Buscar cliente…" aria-label="Buscar cliente" autocomplete="off">
+          <div class="conc-multi-actions">
+            <button type="button" data-conc-multi-all>Seleccionar visibles</button>
+            <button type="button" data-conc-multi-none>Quitar todos</button>
+          </div>
+          <ul class="conc-multi-list" role="group" aria-label="Clientes">
+            {% for c in clientes %}
+            <li data-conc-multi-item data-nombre="{{ c.nombre|lower }}">
+              <label>
+                <input type="checkbox" name="cliente_id" value="{{ c.id }}"
+                       {% if c.id in selected_cliente_ids %}checked{% endif %}>
+                <span>{{ c.nombre }}</span>
+              </label>
+            </li>
+            {% endfor %}
+          </ul>
+          <p class="conc-multi-empty" data-conc-multi-empty hidden>Sin coincidencias.</p>
+          <div class="conc-multi-foot">
+            <button type="submit" class="conc-filter-btn">Aplicar</button>
+          </div>
+        </div>
+      </div>
       <label class="conc-filter">
         <span>Sucursal</span>
         <select name="sucursal_id" class="conc-filter-select">
