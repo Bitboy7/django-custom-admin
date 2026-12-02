@@ -101,6 +101,35 @@ directo a Internet.
 **ChatGPT web:** hoy exige OAuth 2.1 para conectores MCP; el Bearer token sirve para
 Claude Desktop, clientes locales y despliegues privados. OAuth queda como fase 2.
 
+## Producción (Railway)
+
+El servidor corre **dentro del mismo contenedor** que Django: `entrypoint.sh` lo inicia
+en segundo plano (como el worker OCR), lo reinicia si se cae y lo detiene con el
+contenedor. Escucha solo en `127.0.0.1:8765`, así que no queda expuesto a Internet;
+el asistente lo consume en `http://127.0.0.1:8765/mcp`. El `Dockerfile` instala
+`requirements-mcp.txt`.
+
+Una vez por entorno:
+
+1. Crea el usuario `mcp_readonly` en la base de producción con
+   `scripts/create_mcp_readonly_user.sql`, cambiando `CHANGE_ME` y el nombre de la base
+   (`agricola_costa_db`) por el de producción (`DB_NAME` en Railway).
+2. Agrega en Railway → Variables:
+
+   | Variable | Valor |
+   |---|---|
+   | `MCP_HTTP_TOKEN` | Token aleatorio de 32+ caracteres (`python -c "import secrets; print(secrets.token_urlsafe(48))"`) |
+   | `MCP_DB_PASSWORD` | La contraseña de `mcp_readonly` |
+   | `OPENAI_API_KEY` | La llave del modelo que usa el asistente (si no está ya) |
+
+   Host, puerto y nombre de la base se toman de `DB_HOST`, `DB_PORT` y `DB_NAME`.
+   No definas `MCP_HTTP_HOST` ni `MCP_HTTP_URL`: el contenedor fija `127.0.0.1`.
+3. Despliega. En los logs debe aparecer `Iniciando servidor MCP en 127.0.0.1:8765...`.
+
+Sin `MCP_HTTP_TOKEN` o `MCP_DB_PASSWORD` el servidor no arranca (se avisa en el log) y
+la web sigue funcionando; el asistente muestra "no disponible". `MCP_SERVER=false` lo
+desactiva, por ejemplo si se mueve a un servicio aparte de Railway.
+
 ## Tools disponibles
 
 | Tool | Para qué |

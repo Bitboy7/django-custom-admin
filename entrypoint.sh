@@ -75,11 +75,52 @@ case "${OCR_WORKER_ENABLED,,}" in
         ;;
 esac
 
+# Servidor MCP de reportes (solo lectura) para el asistente de datos.
+# Escucha solo en 127.0.0.1: no queda expuesto a Internet; Django lo consume en
+# http://127.0.0.1:${MCP_HTTP_PORT}/mcp con el mismo MCP_HTTP_TOKEN.
+# Requiere MCP_HTTP_TOKEN (>= 32 caracteres) y MCP_DB_PASSWORD (usuario
+# mcp_readonly). MCP_SERVER=false lo desactiva (p. ej. si corre en otro servicio).
+MCP_SERVER_ENABLED=${MCP_SERVER:-true}
+MCP_SERVER_PID=""
+
+run_mcp_server() {
+    local child=""
+    trap '[ -n "$child" ] && kill -TERM "$child" 2>/dev/null; wait "$child" 2>/dev/null; exit 0' TERM INT
+    while true; do
+        python -m mcp_server --transport http &
+        child=$!
+        wait "$child" || true
+        echo "⚠️ El servidor MCP se detuvo; reiniciando en 5s..."
+        sleep 5 &
+        wait $!
+    done
+}
+
+case "${MCP_SERVER_ENABLED,,}" in
+    1|true|yes|on)
+        if [ -z "${MCP_HTTP_TOKEN:-}" ] || [ -z "${MCP_DB_PASSWORD:-}" ]; then
+            echo "⚠️ Servidor MCP no iniciado: faltan MCP_HTTP_TOKEN o MCP_DB_PASSWORD."
+        else
+            export MCP_HTTP_HOST=127.0.0.1
+            export MCP_HTTP_PORT=${MCP_HTTP_PORT:-8765}
+            echo "Iniciando servidor MCP en 127.0.0.1:${MCP_HTTP_PORT}..."
+            run_mcp_server &
+            MCP_SERVER_PID=$!
+        fi
+        ;;
+    *)
+        echo "Servidor MCP desactivado (MCP_SERVER=${MCP_SERVER_ENABLED})."
+        ;;
+esac
+
 stop_children() {
     trap - TERM INT
     echo "Deteniendo procesos hijos..."
     if [ -n "$OCR_WORKER_PID" ]; then
         kill -TERM "$OCR_WORKER_PID" 2>/dev/null || true
+    fi
+    if [ -n "$MCP_SERVER_PID" ]; then
+        kill -TERM "$MCP_SERVER_PID" 2>/dev/null || true
     fi
     if [ -n "${GUNICORN_PID:-}" ]; then
         kill -TERM "$GUNICORN_PID" 2>/dev/null || true
@@ -118,6 +159,11 @@ fi
 if [ -n "$OCR_WORKER_PID" ]; then
     kill -TERM "$OCR_WORKER_PID" 2>/dev/null || true
     wait "$OCR_WORKER_PID" 2>/dev/null || true
+fi
+
+if [ -n "$MCP_SERVER_PID" ]; then
+    kill -TERM "$MCP_SERVER_PID" 2>/dev/null || true
+    wait "$MCP_SERVER_PID" 2>/dev/null || true
 fi
 
 exit "$GUNICORN_STATUS"
