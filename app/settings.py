@@ -92,10 +92,10 @@ INSTALLED_APPS = [
 # Callable para Jazzmin: devuelve la URL del avatar del usuario
 def _get_user_avatar(user):
     try:
-        url = user.profile.avatar_url
-        return url if url else None
+        return user.profile.avatar_url or ""
     except Exception:
-        return None
+        # Jazzmin hace str() del resultado: None se volvía src="None" (404).
+        return ""
 
 
 # Configuración completa para Django Jazzmin
