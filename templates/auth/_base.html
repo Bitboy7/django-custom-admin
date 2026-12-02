@@ -1,0 +1,38 @@
+{% load i18n static %}<!DOCTYPE html>
+{% get_current_language as LANGUAGE_CODE %}
+<html lang="{{ LANGUAGE_CODE|default:'es' }}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#1f2f38">
+  <title>{% block title %}{% endblock %} · Agrícola de la Costa San Luis</title>
+  {# Mismo tema que el admin: preferencia guardada o la del sistema #}
+  <script>
+  (function () {
+    try {
+      var mode = localStorage.getItem('agricola-theme');
+      var dark = mode === 'dark' || (mode !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    } catch (e) { /* tokens.css usa la preferencia del sistema */ }
+  })();
+  </script>
+  <link rel="icon" href="{% static 'favicon.ico' %}" sizes="any">
+  <link rel="stylesheet" href="{% static 'vendor/fontawesome-free/css/all.min.css' %}">
+  <link rel="stylesheet" href="{% static 'css/tokens.css' %}">
+  <link rel="stylesheet" href="{% static 'css/login.css' %}">
+</head>
+<body class="auth-page">
+  <main class="auth-main">
+    <section class="auth-card" aria-labelledby="auth-title">
+      <img class="auth-logo" src="{% static 'img/logo.png' %}"
+           alt="Agrícola de la Costa San Luis S.P.R. de R.L." width="88" height="50">
+      <h1 class="auth-title" id="auth-title">{% block heading %}{% endblock %}</h1>
+      {% block card %}{% endblock %}
+    </section>
+
+    {% block below %}{% endblock %}
+  </main>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

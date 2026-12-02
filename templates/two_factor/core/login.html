@@ -1,119 +1,119 @@
+{% extends "auth/_base.html" %}
 {% load i18n static %}
-<!DOCTYPE html>
-<html lang="es">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{% trans "Iniciar sesión" %} — Agrícola de la Costa San Luis</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <link rel="stylesheet" href="{% static 'css/tokens.css' %}">
-  <link rel="stylesheet" href="{% static 'css/login.css' %}">
-  <link rel="stylesheet" href="{% static 'css/polish.css' %}">
-</head>
-<body class="auth-login-page">
-  <!-- Single access surface -->
-  <div class="l-form">
-    <div class="mobile-brand" aria-label="Agrícola de la Costa San Luis">
-      <div class="brand-logo-icon brand-logo-icon--image"><img src="{% static 'img/logo.svg' %}" alt="Agrícola de la Costa"></div>
-      <div class="brand-logo-text">
-        Costa ERP
-        <span>San Luis S.P.R. de R.L.</span>
-      </div>
-    </div>
 
-    <div class="form-wrap">
-      <div class="form-card-status">
-        <span>MX / ERP</span>
-      </div>
+{% block title %}{% if wizard.steps.current == 'auth' %}{% trans "Iniciar sesión" %}{% else %}{% trans "Verificación en dos pasos" %}{% endif %}{% endblock %}
 
-      {% if wizard.steps.current == 'auth' %}
-        <div class="form-eyebrow">{% trans "Bienvenido de vuelta" %}</div>
-        <div class="form-title">{% trans "Inicia sesión" %}</div>
-        <div class="form-subtitle">{% trans "Ingresa tus credenciales para acceder al sistema" %}</div>
-      {% else %}
-        <div class="form-eyebrow">{% trans "Confirmación de acceso" %}</div>
-        <div class="form-title">{% trans "Código de acceso" %}</div>
-        <div class="form-subtitle">{% trans "Introduce el código temporal para continuar" %}</div>
-      {% endif %}
+{% block heading %}{% with step=wizard.steps.current %}{% if step == 'auth' %}{% trans "Inicia sesión" %}{% elif step == 'backup' %}{% trans "Código de respaldo" %}{% else %}{% trans "Verificación en dos pasos" %}{% endif %}{% endwith %}{% endblock %}
 
-      {% if wizard.steps.count > 1 %}
-      <div class="steps-indicator">
-        {% for step in wizard.steps.all %}
-          <div class="step-dot {% if step == wizard.steps.current %}active{% endif %}"></div>
-        {% endfor %}
-      </div>
-      {% endif %}
+{% block card %}
+  {% with step=wizard.steps.current %}
+  {% if step == 'token' %}
+  <p class="auth-lead">{% trans "Escribe el código de 6 dígitos que muestra tu app de autenticación." %}</p>
+  {% elif step == 'backup' %}
+  <p class="auth-lead">{% trans "Escribe uno de los códigos que guardaste al activar la verificación. Cada código sirve una sola vez." %}</p>
+  {% endif %}
 
-      {% if form.errors %}
-      <div class="form-error">
-        <i class="fas fa-circle-exclamation"></i>
-        <span>{% trans "Usuario, contraseña o código incorrecto. Verifica tus datos e inténtalo de nuevo." %}</span>
-      </div>
-      {% endif %}
-
-      {% if wizard.steps.current != 'auth' %}
-      <div class="otp-hint">
-        <i class="fas fa-keyboard"></i>
-        <span>{% trans "Ingresa el código solicitado para continuar al panel administrativo." %}</span>
-      </div>
-      {% endif %}
-
-      <form method="post" autocomplete="on" novalidate>
-        {% csrf_token %}
-        {{ wizard.management_form }}
-
-        {% for field in form.visible_fields %}
-        {% if field.field.widget.input_type == 'checkbox' %}
-        <label class="remember-row" for="{{ field.id_for_label }}">
-          {{ field }}
-          <span>{{ field.label }}</span>
-        </label>
-        {% if field.errors %}
-        <div class="field-error field-error--checkbox">
-          <i class="fas fa-circle-exclamation"></i>{{ field.errors.0 }}
-        </div>
-        {% endif %}
-        {% else %}
-        <div class="field-group">
-          <label class="field-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
-          <div class="field-wrap">
-            {{ field }}
-          </div>
-          {% if field.errors %}
-          <div class="field-error">
-            <i class="fas fa-circle-exclamation"></i>{{ field.errors.0 }}
-          </div>
-          {% endif %}
-        </div>
-        {% endif %}
-        {% endfor %}
-
-        {% if wizard.steps.current == 'auth' %}
-        <label class="remember-row" for="remember-device">
-          <input type="checkbox" name="remember" id="remember-device">
-          <span>{% trans "Recordar este equipo por 30 días" %}</span>
-        </label>
-        {% endif %}
-
-        <button type="submit" class="btn-submit">
-          {% if wizard.steps.current == 'auth' %}
-            {% trans "Continuar" %} <i class="fas fa-arrow-right"></i>
-          {% else %}
-            {% trans "Verificar acceso" %} <i class="fas fa-check"></i>
-          {% endif %}
-        </button>
-      </form>
-
-      <div class="form-footer">
-        <i class="fas fa-seedling"></i>{% trans "Panel administrativo para la operación agrícola." %}
-      </div>
-
-    </div>
+  {% if wizard.form.non_field_errors or wizard.form.errors %}
+  <div class="auth-alert" role="alert" id="auth-error">
+    <i class="fas fa-circle-exclamation" aria-hidden="true"></i>
+    <p>
+      {% if step == 'auth' %}{% trans "El usuario o la contraseña no son correctos." %}
+      {% elif step == 'backup' %}{% trans "Ese código de respaldo no es válido o ya se usó." %}
+      {% else %}{% trans "El código no es válido o ya expiró. Escribe el que muestra tu app ahora." %}{% endif %}
+    </p>
   </div>
+  {% endif %}
 
-  <script src="{% static 'js/login_enhancements.js' %}"></script>
-</body>
-</html>
+  <form method="post" class="auth-form" novalidate data-auth-form>
+    {% csrf_token %}
+    {{ wizard.management_form }}
+    {% for hidden in wizard.form.hidden_fields %}{{ hidden }}{% endfor %}
+
+    {% if step == 'auth' %}
+      {% with f=wizard.form %}
+      <div class="auth-field">
+        <label class="auth-sr" for="{{ f.username.id_for_label }}">{% trans "Usuario" %}</label>
+        <input type="text" name="{{ f.username.html_name }}" id="{{ f.username.id_for_label }}"
+               value="{{ f.username.value|default_if_none:'' }}" autocomplete="username"
+               placeholder="{% trans 'Usuario' %}" autocapitalize="none" spellcheck="false" required autofocus
+               {% if f.errors %}aria-invalid="true" aria-describedby="auth-error"{% endif %}>
+      </div>
+      <div class="auth-field">
+        <label class="auth-sr" for="{{ f.password.id_for_label }}">{% trans "Contraseña" %}</label>
+        <div class="auth-password">
+          <input type="password" name="{{ f.password.html_name }}" id="{{ f.password.id_for_label }}"
+                 autocomplete="current-password" placeholder="{% trans 'Contraseña' %}" required
+                 {% if f.errors %}aria-invalid="true" aria-describedby="auth-error"{% endif %}>
+          <button type="button" class="auth-reveal" data-auth-reveal aria-controls="{{ f.password.id_for_label }}"
+                  aria-pressed="false" aria-label="{% trans 'Mostrar contraseña' %}"
+                  data-label-show="{% trans 'Mostrar contraseña' %}" data-label-hide="{% trans 'Ocultar contraseña' %}">
+            <i class="fas fa-eye" aria-hidden="true"></i>
+          </button>
+        </div>
+      </div>
+      {% endwith %}
+
+      <div class="auth-actions">
+        <button type="submit" class="auth-btn">{% trans "Iniciar sesión" %}</button>
+      </div>
+
+    {% else %}
+      {% with f=wizard.form %}
+      <div class="auth-field">
+        <label class="auth-sr" for="{{ f.otp_token.id_for_label }}">
+          {% if step == 'backup' %}{% trans "Código de respaldo" %}{% else %}{% trans "Código de verificación" %}{% endif %}
+        </label>
+        {% if step == 'backup' %}
+        <input type="text" name="{{ f.otp_token.html_name }}" id="{{ f.otp_token.id_for_label }}"
+               class="auth-code auth-code--backup" autocomplete="off" autocapitalize="none" spellcheck="false"
+               maxlength="16" placeholder="{% trans 'Código de respaldo' %}" required autofocus {% if f.errors %}aria-invalid="true" aria-describedby="auth-error"{% endif %}>
+        {% else %}
+        <input type="text" name="{{ f.otp_token.html_name }}" id="{{ f.otp_token.id_for_label }}"
+               class="auth-code" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code"
+               placeholder="{% trans 'Código de 6 dígitos' %}" required autofocus data-auth-code
+               {% if f.errors %}aria-invalid="true" aria-describedby="auth-error"{% endif %}>
+        {% endif %}
+      </div>
+
+      {% if f.remember %}
+      <label class="auth-check" for="{{ f.remember.id_for_label }}">
+        <input type="checkbox" name="{{ f.remember.html_name }}" id="{{ f.remember.id_for_label }}"
+               {% if f.is_bound and f.remember.value %}checked{% endif %}>
+        <span>{% trans "No pedir el código en este equipo durante 30 días" %}</span>
+      </label>
+      {% endif %}
+      {% endwith %}
+
+      <div class="auth-alt">
+        {% if step == 'token' and backup_tokens %}
+        <button type="submit" name="wizard_goto_step" value="backup" class="auth-link" formnovalidate>
+          {% trans "¿No tienes tu teléfono? Usa un código de respaldo" %}
+        </button>
+        {% elif step == 'backup' %}
+        <button type="submit" name="wizard_goto_step" value="token" class="auth-link" formnovalidate>
+          {% trans "Usar el código de mi app" %}
+        </button>
+        {% endif %}
+        <button type="submit" name="wizard_goto_step" value="auth" class="auth-link" formnovalidate>
+          {% trans "Entrar con otro usuario" %}
+        </button>
+      </div>
+
+      <div class="auth-actions">
+        <button type="submit" class="auth-btn">{% trans "Verificar" %}</button>
+      </div>
+    {% endif %}
+  </form>
+  {% endwith %}
+{% endblock %}
+
+{% block below %}
+<aside class="auth-panel">
+  <i class="fas fa-key" aria-hidden="true"></i>
+  <p>{% trans "¿Olvidaste tu contraseña o perdiste tu teléfono? Pide ayuda al administrador del sistema." %}</p>
+</aside>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'js/login_enhancements.js' %}" defer></script>
+{% endblock %}

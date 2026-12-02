@@ -1,200 +1,86 @@
-/**
- * Mejoras para el formulario de login
- * - Mostrar/ocultar contraseña
- * - Validación visual en tiempo real
- * - Animaciones de entrada
+/*
+ * Acceso (login two_factor) — comportamientos mínimos.
+ *
+ * - [data-auth-reveal]: muestra u oculta la contraseña (aria-pressed).
+ * - [data-auth-code]: acepta solo dígitos y envía al completar 6.
+ * - .auth-field: la línea de foco se engrosa mientras se escribe (is-typing).
+ * - form[data-auth-form]: marca el botón como ocupado y evita doble envío.
+ *   Los botones de navegación del asistente (wizard_goto_step) no se bloquean.
  */
-
 (function () {
   "use strict";
 
-  document.addEventListener("DOMContentLoaded", function () {
-    initLoginPlaceholders();
-    initPasswordToggle();
-    initFormEnhancements();
-  });
-
-  function initLoginPlaceholders() {
-    const inputs = document.querySelectorAll(
-      '.field-wrap input[type="text"], .field-wrap input[type="password"], .field-wrap input[type="email"], .field-wrap input[type="number"]',
-    );
-
-    inputs.forEach(function (input) {
-      const name = (input.getAttribute("name") || "").toLowerCase();
-      const id = (input.getAttribute("id") || "").toLowerCase();
-      const label = getFieldLabel(input).toLowerCase();
-      const key = name + " " + id + " " + label;
-
-      if (key.includes("password") || key.includes("contraseña")) {
-        input.setAttribute("placeholder", "Ingresa tu contraseña");
-        input.setAttribute("autocomplete", "current-password");
-      } else if (
-        key.includes("token") ||
-        key.includes("otp") ||
-        key.includes("código") ||
-        key.includes("codigo")
-      ) {
-        input.setAttribute("placeholder", "000000");
-        input.setAttribute("autocomplete", "one-time-code");
-        input.setAttribute("inputmode", "numeric");
-      } else if (
-        key.includes("username") ||
-        key.includes("usuario") ||
-        key.includes("email")
-      ) {
-        input.setAttribute("placeholder", "tu.usuario");
-        input.setAttribute("autocomplete", "username");
-      }
-    });
-  }
-
-  function getFieldLabel(input) {
-    if (!input.id) return "";
-    const label = document.querySelector('label[for="' + input.id + '"]');
-    return label ? label.textContent.trim() : "";
-  }
-
-  /**
-   * Inicializa el botón para mostrar/ocultar contraseña
-   */
-  function initPasswordToggle() {
-    const passwordInput = document.querySelector(
-      '.field-wrap input[type="password"]',
-    );
-
-    if (!passwordInput) return;
-
-    const fieldWrap = passwordInput.closest(".field-wrap");
-    if (!fieldWrap) return;
-
-    fieldWrap.style.position = "relative";
-
-    const toggleButton = createToggleButton();
-    fieldWrap.appendChild(toggleButton);
-    passwordInput.setAttribute("data-password-visible", "false");
-
-    toggleButton.addEventListener("click", function (e) {
-      e.preventDefault();
-      e.stopPropagation();
-      togglePasswordVisibility(passwordInput, toggleButton);
-    });
-
-    // Ajustar padding del input
-    const currentPadding =
-      parseFloat(window.getComputedStyle(passwordInput).paddingRight) || 0;
-    passwordInput.style.paddingRight = Math.max(currentPadding, 48) + "px";
-  }
-
-  function createToggleButton() {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "password-toggle-btn";
-    button.setAttribute("aria-label", "Mostrar contraseña");
-    button.setAttribute("title", "Mostrar contraseña");
-
-    const icon = document.createElement("i");
-    icon.className = "fas fa-eye";
-    button.appendChild(icon);
-
-    return button;
-  }
-
-  function togglePasswordVisibility(input, button) {
-    const icon = button.querySelector("i");
-    const isPassword = input.type === "password";
-
-    if (isPassword) {
-      input.type = "text";
-      icon.className = "fas fa-eye-slash";
-      button.setAttribute("aria-label", "Ocultar contraseña");
-      button.setAttribute("title", "Ocultar contraseña");
-      button.classList.add("active");
-      input.setAttribute("data-password-visible", "true");
+  function onReady(fn) {
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", fn);
     } else {
-      input.type = "password";
-      icon.className = "fas fa-eye";
-      button.setAttribute("aria-label", "Mostrar contraseña");
-      button.setAttribute("title", "Mostrar contraseña");
-      button.classList.remove("active");
-      input.setAttribute("data-password-visible", "false");
+      fn();
     }
-
-    input.focus();
   }
 
-  /**
-   * Mejoras adicionales del formulario
-   */
-  function initFormEnhancements() {
-    const inputs = document.querySelectorAll(
-      'input[type="text"], input[type="password"], input[type="email"], input[type="number"]',
-    );
-
-    inputs.forEach(function (input) {
-      input.addEventListener("blur", function () {
-        validateInput(this);
-      });
-
-      input.addEventListener("input", function () {
-        if (this.classList.contains("is-invalid")) {
-          this.classList.remove("is-invalid");
-        }
+  onReady(function () {
+    document.querySelectorAll("[data-auth-reveal]").forEach(function (btn) {
+      var input = document.getElementById(btn.getAttribute("aria-controls"));
+      var icon = btn.querySelector("i");
+      if (!input) return;
+      btn.addEventListener("click", function () {
+        var show = input.type === "password";
+        input.type = show ? "text" : "password";
+        btn.setAttribute("aria-pressed", show ? "true" : "false");
+        btn.setAttribute("aria-label", btn.getAttribute(show ? "data-label-hide" : "data-label-show"));
+        if (icon) icon.className = show ? "fas fa-eye-slash" : "fas fa-eye";
+        input.focus();
       });
     });
 
-    const form = document.querySelector("form");
-    if (form) {
-      form.addEventListener("submit", function (e) {
-        let isValid = true;
+    /* Halo mientras se escribe: se enciende con cada tecla y se apaga
+       al dejar de escribir (la animación vive en CSS). */
+    document.querySelectorAll(".auth-field input").forEach(function (input) {
+      var field = input.closest(".auth-field");
+      var timer = null;
+      if (input.getAttribute("aria-invalid") === "true") field.classList.add("has-error");
+      input.addEventListener("input", function () {
+        field.classList.remove("has-error");
+        field.classList.add("is-typing");
+        window.clearTimeout(timer);
+        timer = window.setTimeout(function () { field.classList.remove("is-typing"); }, 450);
+      });
+      input.addEventListener("blur", function () {
+        window.clearTimeout(timer);
+        field.classList.remove("is-typing");
+      });
+    });
 
-        inputs.forEach(function (input) {
-          if (input.hasAttribute("required") && !input.value.trim()) {
-            input.classList.add("is-invalid");
-            isValid = false;
-          }
-        });
+    var form = document.querySelector("form[data-auth-form]");
+    var primary = form && form.querySelector(".auth-btn");
 
-        if (!isValid) {
-          e.preventDefault();
-          const firstInvalid = form.querySelector(".is-invalid");
-          if (firstInvalid) firstInvalid.focus();
-        } else {
-          // Deshabilitar botón y mostrar spinner durante envío
-          const btn = form.querySelector(".btn-submit");
-          if (btn) {
-            btn.disabled = true;
-            btn.style.opacity = "0.7";
-            const originalHTML = btn.innerHTML;
-            btn.innerHTML =
-              '<i class="fas fa-circle-notch fa-spin"></i> ' +
-              (btn.textContent.trim().split(" ")[0] || "Procesando...");
-            // Restaurar después de 10s por si hay error de red
-            setTimeout(function () {
-              btn.disabled = false;
-              btn.style.opacity = "";
-              btn.innerHTML = originalHTML;
-            }, 10000);
-          }
+    var code = document.querySelector("[data-auth-code]");
+    if (code && form) {
+      code.addEventListener("input", function () {
+        var digits = code.value.replace(/\D/g, "").slice(0, 6);
+        if (digits !== code.value) code.value = digits;
+        if (digits.length === 6 && !form.dataset.sent) {
+          form.requestSubmit ? form.requestSubmit(primary) : form.submit();
         }
       });
     }
-  }
 
-  function validateInput(input) {
-    if (input.hasAttribute("required") && !input.value.trim()) {
-      input.classList.add("is-invalid");
-      return false;
+    if (form && primary) {
+      form.addEventListener("submit", function (event) {
+        var submitter = event.submitter;
+        if (submitter && submitter.name === "wizard_goto_step") return;
+        if (form.dataset.sent) {
+          event.preventDefault();
+          return;
+        }
+        form.dataset.sent = "1";
+        primary.setAttribute("aria-busy", "true");
+        /* Si la red falla y la página no cambia, se puede reintentar. */
+        window.setTimeout(function () {
+          delete form.dataset.sent;
+          primary.removeAttribute("aria-busy");
+        }, 10000);
+      });
     }
-
-    if (input.type === "email" && input.value.trim()) {
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (!emailRegex.test(input.value)) {
-        input.classList.add("is-invalid");
-        return false;
-      }
-    }
-
-    input.classList.remove("is-invalid");
-    return true;
-  }
+  });
 })();

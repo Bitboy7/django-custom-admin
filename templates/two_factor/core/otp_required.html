@@ -1,0 +1,16 @@
+{% extends "two_factor/_base.html" %}
+{% load i18n %}
+
+{% block tf_title %}{% trans "Verificación requerida" %}{% endblock %}
+{% block tf_icon %}fa-lock{% endblock %}
+{% block tf_heading %}{% trans "Esta sección requiere verificación en dos pasos" %}{% endblock %}
+{% block tf_subtitle %}{% trans "Tu cuenta aún no la tiene activada." %}{% endblock %}
+
+{% block tf_body %}
+  <p>{% trans "Actívala una sola vez con la app de autenticación de tu teléfono y vuelve a esta página." %}</p>
+  <div class="tf-actions">
+    <a class="tf-btn tf-btn--primary" href="{% url 'two_factor:setup' %}">
+      <i class="fas fa-mobile-screen-button" aria-hidden="true"></i>{% trans "Activar verificación" %}
+    </a>
+  </div>
+{% endblock %}

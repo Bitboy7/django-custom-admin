@@ -12,7 +12,7 @@ def login_verificado(client, user):
     """Inicia sesión en ``client`` con ``user`` y su OTP ya verificado."""
     client.force_login(user)
     device, _ = TOTPDevice.objects.get_or_create(
-        user=user, name='pruebas', defaults={'confirmed': True}
+        user=user, name='default', defaults={'confirmed': True}
     )
     session = client.session
     session[DEVICE_ID_SESSION_KEY] = device.persistent_id

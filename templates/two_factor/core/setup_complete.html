@@ -1,0 +1,30 @@
+{% extends "two_factor/_base.html" %}
+{% load i18n %}
+
+{% block tf_title %}{% trans "Verificación activada" %}{% endblock %}
+{% block tf_icon %}fa-circle-check{% endblock %}
+{% block tf_heading %}{% trans "Verificación en dos pasos activada" %}{% endblock %}
+{% block tf_subtitle %}{% trans "Desde ahora el sistema te pedirá el código de tu app al iniciar sesión." %}{% endblock %}
+
+{% block tf_body %}
+  <div class="tf-note tf-note--warn" role="note">
+    <i class="fas fa-triangle-exclamation" aria-hidden="true"></i>
+    <p>{% blocktrans trimmed %}<strong>Genera tus códigos de respaldo.</strong> Si pierdes o cambias de teléfono,
+      son la única forma de entrar sin pedir ayuda a un administrador.{% endblocktrans %}</p>
+  </div>
+
+  <div class="tf-actions">
+    <a class="tf-btn tf-btn--ghost" href="{% url 'admin:index' %}">{% trans "Ir al panel" %}</a>
+    <span class="tf-spacer"></span>
+    <a class="tf-btn tf-btn--primary" href="{% url 'two_factor:backup_tokens' %}">
+      <i class="fas fa-key" aria-hidden="true"></i>{% trans "Generar códigos de respaldo" %}
+    </a>
+  </div>
+
+  {% if phone_methods %}
+  <p class="tf-help">
+    {% trans "También puedes agregar un teléfono para recuperar la cuenta." %}
+    <a class="tf-link" href="{% url 'two_factor:phone_create' %}">{% trans "Agregar teléfono" %}</a>
+  </p>
+  {% endif %}
+{% endblock %}
