@@ -571,6 +571,20 @@ OTP_REQUIRED = True if not DEBUG else os.getenv('OTP_REQUIRED', 'True').lower() 
 LOGIN_REDIRECT_URL = '/es/admin/'
 TWO_FACTOR_REMEMBER_COOKIE_AGE = 60 * 60 * 24 * 30  # 30 días si marca "recordar"
 
+# ─── Cloudflare Turnstile (captcha del login) ───────────────────────────────
+# Se activa solo cuando existen ambas llaves. TURNSTILE_ENABLED=False lo apaga.
+TURNSTILE_SITE_KEY   = os.getenv('TURNSTILE_SITE_KEY', '')
+TURNSTILE_SECRET_KEY = os.getenv('TURNSTILE_SECRET_KEY', '')
+TURNSTILE_ENABLED    = (
+    bool(TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY)
+    and os.getenv('TURNSTILE_ENABLED', 'True').lower() in ['true', '1', 'yes']
+)
+if not DEBUG and not TURNSTILE_ENABLED:
+    import logging as _logging
+    _logging.getLogger(__name__).warning(
+        'Turnstile desactivado en producción: faltan TURNSTILE_SITE_KEY / TURNSTILE_SECRET_KEY.'
+    )
+
 # Internationalization
 # https://docs.djangoproject.com/en/5.0/topics/i18n/
 

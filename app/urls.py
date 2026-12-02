@@ -10,6 +10,16 @@ from django.conf.urls.static import static
 from django.shortcuts import redirect
 from django.views.generic import RedirectView
 from two_factor.urls import urlpatterns as tf_urls
+from .auth_views import CaptchaLoginView
+
+# Login de two_factor sustituido por uno con captcha (Cloudflare Turnstile);
+# el resto de las rutas de 2FA se conservan en el mismo namespace.
+_tf_patterns, _tf_namespace = tf_urls
+tf_urls = (
+    [path('account/login/', CaptchaLoginView.as_view(), name='login')]
+    + [p for p in _tf_patterns if getattr(p, 'name', None) != 'login'],
+    _tf_namespace,
+)
 
 # Función para redireccionar a admin
 def redirect_to_admin(request):

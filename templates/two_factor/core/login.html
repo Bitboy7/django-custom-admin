@@ -17,7 +17,8 @@
   <div class="auth-alert" role="alert" id="auth-error">
     <i class="fas fa-circle-exclamation" aria-hidden="true"></i>
     <p>
-      {% if step == 'auth' %}{% trans "El usuario o la contraseña no son correctos." %}
+      {% if captcha_error %}{{ captcha_error }}
+      {% elif step == 'auth' %}{% trans "El usuario o la contraseña no son correctos." %}
       {% elif step == 'backup' %}{% trans "Ese código de respaldo no es válido o ya se usó." %}
       {% else %}{% trans "El código no es válido o ya expiró. Escribe el que muestra tu app ahora." %}{% endif %}
     </p>
@@ -36,14 +37,14 @@
         <input type="text" name="{{ f.username.html_name }}" id="{{ f.username.id_for_label }}"
                value="{{ f.username.value|default_if_none:'' }}" autocomplete="username"
                placeholder="{% trans 'Usuario' %}" autocapitalize="none" spellcheck="false" required autofocus
-               {% if f.errors %}aria-invalid="true" aria-describedby="auth-error"{% endif %}>
+               {% if f.errors and not captcha_error %}aria-invalid="true" aria-describedby="auth-error"{% endif %}>
       </div>
       <div class="auth-field">
         <label class="auth-sr" for="{{ f.password.id_for_label }}">{% trans "Contraseña" %}</label>
         <div class="auth-password">
           <input type="password" name="{{ f.password.html_name }}" id="{{ f.password.id_for_label }}"
                  autocomplete="current-password" placeholder="{% trans 'Contraseña' %}" required
-                 {% if f.errors %}aria-invalid="true" aria-describedby="auth-error"{% endif %}>
+                 {% if f.errors and not captcha_error %}aria-invalid="true" aria-describedby="auth-error"{% endif %}>
           <button type="button" class="auth-reveal" data-auth-reveal aria-controls="{{ f.password.id_for_label }}"
                   aria-pressed="false" aria-label="{% trans 'Mostrar contraseña' %}"
                   data-label-show="{% trans 'Mostrar contraseña' %}" data-label-hide="{% trans 'Ocultar contraseña' %}">
@@ -52,6 +53,12 @@
         </div>
       </div>
       {% endwith %}
+
+      {% if turnstile_site_key %}
+      <div class="auth-captcha cf-turnstile" data-sitekey="{{ turnstile_site_key }}"
+           data-language="{{ request.LANGUAGE_CODE|default:'es' }}" data-size="flexible"
+           data-theme="auto" data-action="login" data-refresh-expired="auto"></div>
+      {% endif %}
 
       <div class="auth-actions">
         <button type="submit" class="auth-btn">{% trans "Iniciar sesión" %}</button>
@@ -115,5 +122,8 @@
 {% endblock %}
 
 {% block scripts %}
+{% if turnstile_site_key and wizard.steps.current == 'auth' %}
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+{% endif %}
 <script src="{% static 'js/login_enhancements.js' %}" defer></script>
 {% endblock %}

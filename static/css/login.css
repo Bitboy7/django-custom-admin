@@ -235,6 +235,10 @@ html[data-theme="dark"] .auth-field input { border-bottom-color: #6f7f8a; caret-
   accent-color: var(--action-primary);
 }
 
+/* ── Captcha (Cloudflare Turnstile) ─────────────────────────────
+   Reserva su alto para que la tarjeta no salte al cargar el widget. */
+.auth-captcha { min-height: 65px; }
+
 /* ── Enlaces secundarios ───────────────────────────────────────── */
 .auth-alt {
   display: grid;
