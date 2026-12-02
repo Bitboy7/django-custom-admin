@@ -8,6 +8,8 @@
 {% block extrahead %}
 {{ block.super }}
 <link rel="stylesheet" href="{% static 'css/asistente.css' %}">
+<link rel="stylesheet" href="{% static 'vendor/driverjs/driver.css' %}">
+<link rel="stylesheet" href="{% static 'css/asistente-tour.css' %}">
 <style>
   body.asistente-page .content-wrapper { background: var(--surface-bg); }
   body.asistente-page .content-wrapper > .content { padding: 20px 20px 10px !important; }
@@ -482,6 +484,7 @@
 {% block content %}
 <svg aria-hidden="true" style="display:none">
   <defs>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.7M12 16.8v.2"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></symbol>
     <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5"/><path d="m6 11 6-6 6 6"/></symbol>
@@ -545,6 +548,9 @@
       </button>
       <button type="button" class="ac-icon-btn ac-mobile-only ac-mobile-only--right" data-toggle-right aria-controls="ac-pane-right" aria-expanded="false" aria-label="Abrir datos citados" title="Datos citados">
         <svg class="h-[18px] w-[18px]" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-table"/></svg>
+      </button>
+      <button type="button" class="ac-icon-btn" data-asistente-tour-start aria-label="Ver la guía del asistente" title="Ver la guía del asistente">
+        <svg class="h-[18px] w-[18px]" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-help"/></svg>
       </button>
       <button type="button" class="ac-btn ac-btn--ghost" data-new-chat aria-keyshortcuts="Alt+N" title="Nueva conversación (Alt+N)">
         <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-plus"/></svg>
@@ -752,4 +758,6 @@
 {% block extrajs %}
 {{ block.super }}
 <script src="{% static 'js/asistente.js' %}"></script>
+<script src="{% static 'vendor/driverjs/driver.js.iife.js' %}"></script>
+<script src="{% static 'js/asistente-tour.js' %}"></script>
 {% endblock %}

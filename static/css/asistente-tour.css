@@ -1,0 +1,59 @@
+/* Popover de la guía del Asistente de datos (driver.js), con los tokens de la app. */
+.asistente-tour-popover.driver-popover {
+  max-width: 22rem;
+  padding: 18px 18px 14px;
+  border: 1px solid var(--border-default, #d8dce6);
+  border-radius: 12px;
+  background: var(--surface-card, #fff);
+  color: var(--text-primary, #071319);
+  font-family: var(--font-body, "Inter", system-ui, sans-serif);
+  box-shadow: 0 12px 36px rgba(7, 19, 25, 0.16);
+}
+.asistente-tour-popover .driver-popover-title {
+  font-size: 15px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  color: var(--text-primary, #071319);
+}
+.asistente-tour-popover .driver-popover-description {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-muted, #586f7c);
+}
+.asistente-tour-popover .driver-popover-description b { color: var(--text-secondary, #1f2f38); font-weight: 700; }
+.asistente-tour-popover .driver-popover-progress-text { font-size: 11.5px; color: var(--text-muted, #586f7c); }
+.asistente-tour-popover .driver-popover-footer { margin-top: 14px; }
+.asistente-tour-popover .driver-popover-next-btn,
+.asistente-tour-popover .driver-popover-prev-btn {
+  padding: 7px 12px;
+  border: 1px solid var(--action-primary, #2f4550);
+  border-radius: 8px;
+  background: var(--action-primary, #2f4550);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 650;
+  text-shadow: none;
+}
+.asistente-tour-popover .driver-popover-prev-btn {
+  background: transparent;
+  border-color: var(--border-default, #d8dce6);
+  color: var(--text-secondary, #1f2f38);
+}
+.asistente-tour-popover .driver-popover-close-btn { color: var(--text-muted, #586f7c); }
+.asistente-tour-popover button:focus-visible { outline: 2px solid var(--light-blue, #b8dbd9); outline-offset: 2px; }
+
+/* Tema oscuro: mismos valores que #asistente-app */
+[data-theme="dark"] .asistente-tour-popover.driver-popover { background: #242b32; border-color: #39434d; color: #f2f5f6; }
+[data-theme="dark"] .asistente-tour-popover .driver-popover-title { color: #f2f5f6; }
+[data-theme="dark"] .asistente-tour-popover .driver-popover-description,
+[data-theme="dark"] .asistente-tour-popover .driver-popover-progress-text,
+[data-theme="dark"] .asistente-tour-popover .driver-popover-close-btn { color: #9fb0ba; }
+[data-theme="dark"] .asistente-tour-popover .driver-popover-description b { color: #dbe2e6; }
+[data-theme="dark"] .asistente-tour-popover .driver-popover-next-btn { background: #b8dbd9; border-color: #b8dbd9; color: #102027; }
+[data-theme="dark"] .asistente-tour-popover .driver-popover-prev-btn { border-color: #4a5763; color: #dbe2e6; }
+[data-theme="dark"] .asistente-tour-popover .driver-popover-arrow-side-top.driver-popover-arrow { border-top-color: #242b32; }
+[data-theme="dark"] .asistente-tour-popover .driver-popover-arrow-side-bottom.driver-popover-arrow { border-bottom-color: #242b32; }
+[data-theme="dark"] .asistente-tour-popover .driver-popover-arrow-side-left.driver-popover-arrow { border-left-color: #242b32; }
+[data-theme="dark"] .asistente-tour-popover .driver-popover-arrow-side-right.driver-popover-arrow { border-right-color: #242b32; }
