@@ -1233,12 +1233,14 @@ class VentasAdmin(ModelAdmin):
                 except Exception as exc:
                     errores_preparacion[i] = str(exc)
 
+            # Los anticipos van primero: una venta con TipoRelacion 07 consume
+            # el anticipo que relaciona, que debe existir ya en el sistema.
             prioridad_cfdi = {
-                'venta_nacional': 0,
-                'venta_exportacion': 0,
-                'ingreso_servicio': 0,
-                'ingreso_mixto': 0,
-                'remanente_anticipo': 1,
+                'remanente_anticipo': 0,
+                'venta_nacional': 1,
+                'venta_exportacion': 1,
+                'ingreso_servicio': 1,
+                'ingreso_mixto': 1,
                 'nota_cargo': 2,
                 'nota_credito': 2,
                 'recibo_pago': 3,
@@ -1403,26 +1405,38 @@ class VentasAdmin(ModelAdmin):
             return TemplateResponse(request, 'admin/ventas/importar_cfdi_masivo.html', context)
 
         # ── Step 1 → parse XMLs ───────────────────────────────────────────
-        if request.method == 'POST' and request.POST.get('_step') == 'upload':
+        # Un paquete de la Descarga Masiva del SAT entra por GET (?paquete_sat=<id>)
+        # y sigue el mismo flujo de revisión que un ZIP subido a mano.
+        paquete_sat = request.GET.get('paquete_sat') if request.method == 'GET' else None
+        if paquete_sat or (request.method == 'POST' and request.POST.get('_step') == 'upload'):
             import os
             import tempfile
             import uuid as uuid_mod
 
-            archivos = request.FILES.getlist('archivos')
             errores_upload = []
-            archivos_validos = []
-            for f in archivos:
-                error = _validar_archivo_cfdi(f)
-                if error:
-                    errores_upload.append(error)
-                else:
-                    archivos_validos.append(f)
+            extraidos = None
+            if paquete_sat:
+                from .services import sat_descarga_service
+                if not request.user.has_perm('ventas.view_solicituddescargasat'):
+                    raise PermissionDenied
+                try:
+                    extraidos = sat_descarga_service.archivos_de_paquete(int(paquete_sat))
+                except (ValueError, sat_descarga_service.DescargaSATError) as exc:
+                    errores_upload.append(str(exc) if not isinstance(exc, ValueError) else 'Paquete inválido.')
+            else:
+                archivos_validos = []
+                for f in request.FILES.getlist('archivos'):
+                    error = _validar_archivo_cfdi(f)
+                    if error:
+                        errores_upload.append(error)
+                    else:
+                        archivos_validos.append(f)
+                if not archivos_validos and not errores_upload:
+                    errores_upload.append('Debes seleccionar al menos un archivo.')
+                if not errores_upload:
+                    extraidos = _extraer_archivos(archivos_validos)
 
-            if not archivos_validos and not errores_upload:
-                errores_upload.append('Debes seleccionar al menos un archivo.')
-
-            if not errores_upload and archivos_validos:
-                extraidos = _extraer_archivos(archivos_validos)
+            if not errores_upload and extraidos is not None:
                 xmls = [(n, b) for n, b, e in extraidos if e == 'xml']
                 pdfs = [(n, b) for n, b, e in extraidos if e == 'pdf']
 
@@ -4101,3 +4115,118 @@ class DocumentoCFDIAdmin(ModelAdmin):
     def get_cliente(self, obj):
         return obj.cliente.nombre
     get_cliente.short_description = 'Cliente'
+
+
+# ─── Descarga Masiva del SAT ────────────────────────────────────────────────
+from django import forms as dj_forms
+from .models import PaqueteDescargaSAT, SolicitudDescargaSAT
+from .services import sat_descarga_service
+
+
+class SolicitudDescargaSATForm(dj_forms.ModelForm):
+    class Meta:
+        model = SolicitudDescargaSAT
+        fields = ('tipo', 'fecha_inicio', 'fecha_fin', 'rfc_contraparte')
+        widgets = {
+            'fecha_inicio': dj_forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
+            'fecha_fin': dj_forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
+        }
+
+    def clean(self):
+        data = super().clean()
+        inicio, fin, tipo = data.get('fecha_inicio'), data.get('fecha_fin'), data.get('tipo')
+        if not (inicio and fin and tipo):
+            return data
+        try:
+            sat_descarga_service.validar_periodo(inicio, fin)
+        except ValueError as exc:
+            raise dj_forms.ValidationError(str(exc))
+        if sat_descarga_service.solicitud_abierta(tipo, inicio, fin, data.get('rfc_contraparte')):
+            raise dj_forms.ValidationError(
+                'Ya hay una solicitud en curso para ese periodo. Verifícala en vez de crear otra.'
+            )
+        try:
+            sat_descarga_service.validar_configuracion()
+        except sat_descarga_service.ConfiguracionSATError as exc:
+            raise dj_forms.ValidationError(str(exc))
+        return data
+
+
+class PaqueteDescargaSATInline(admin.TabularInline):
+    model = PaqueteDescargaSAT
+    extra = 0
+    can_delete = False
+    fields = ('id_paquete', 'numero_xml', 'descargado_en', 'importar')
+    readonly_fields = fields
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+    @admin.display(description='Importar')
+    def importar(self, obj):
+        if not obj.descargado:
+            return 'Pendiente de descarga'
+        url = reverse('admin:ventas_importar_cfdi_masivo')
+        return format_html(
+            '<a class="button" href="{}?paquete_sat={}">Revisar e importar {} XML</a>',
+            url, obj.pk, obj.numero_xml,
+        )
+
+
+@admin.register(SolicitudDescargaSAT)
+class SolicitudDescargaSATAdmin(admin.ModelAdmin):
+    form = SolicitudDescargaSATForm
+    list_display = ('__str__', 'estado', 'numero_cfdis', 'total_paquetes', 'ultima_verificacion', 'creado_por')
+    list_filter = ('tipo', 'estado')
+    actions = ('verificar_y_descargar',)
+    inlines = (PaqueteDescargaSATInline,)
+    readonly_fields = (
+        'tipo', 'fecha_inicio', 'fecha_fin', 'rfc_contraparte', 'rfc_solicitante', 'id_solicitud', 'estado',
+        'codigo_estatus', 'mensaje', 'numero_cfdis', 'ultima_verificacion', 'creado_por',
+        'creado_en',
+    )
+
+    def get_readonly_fields(self, request, obj=None):
+        return () if obj is None else self.readonly_fields
+
+    def get_fields(self, request, obj=None):
+        return ('tipo', 'fecha_inicio', 'fecha_fin', 'rfc_contraparte') if obj is None else self.readonly_fields
+
+    def get_inlines(self, request, obj):
+        return () if obj is None else self.inlines
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related('creado_por').annotate(
+            _total_paquetes=Count('paquetes'),
+        )
+
+    @admin.display(description='Paquetes', ordering='_total_paquetes')
+    def total_paquetes(self, obj):
+        return obj._total_paquetes
+
+    def save_model(self, request, obj, form, change):
+        if change:
+            return  # Las solicitudes no se editan: solo se verifican.
+        obj.creado_por = request.user
+        try:
+            sat_descarga_service.solicitar(obj)
+        except sat_descarga_service.ConfiguracionSATError as exc:
+            obj.estado = SolicitudDescargaSAT.Estado.ERROR
+            obj.mensaje = str(exc)
+            obj.save()
+        if obj.estado == SolicitudDescargaSAT.Estado.ACEPTADA:
+            messages.success(request, 'El SAT aceptó la solicitud. Verifícala en unos minutos para descargar los XML.')
+        else:
+            messages.error(request, f'El SAT no aceptó la solicitud: {obj.mensaje or obj.get_estado_display()}')
+
+    @admin.action(description='Verificar en el SAT y descargar paquetes')
+    def verificar_y_descargar(self, request, queryset):
+        try:
+            cliente = sat_descarga_service.crear_cliente()
+        except sat_descarga_service.ConfiguracionSATError as exc:
+            self.message_user(request, str(exc), messages.ERROR)
+            return
+        for solicitud in queryset:
+            sat_descarga_service.verificar(solicitud, cliente)
+            nivel = messages.SUCCESS if solicitud.estado == SolicitudDescargaSAT.Estado.DESCARGADA else messages.INFO
+            self.message_user(request, f'{solicitud}: {solicitud.get_estado_display()}. {solicitud.mensaje}'.strip(), nivel)

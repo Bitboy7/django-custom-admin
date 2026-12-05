@@ -1913,3 +1913,89 @@ class DocumentoCFDI(models.Model):
             models.Index(fields=['subtipo', 'estado']),
             models.Index(fields=['venta', 'subtipo', 'estado']),
         ]
+
+
+class SolicitudDescargaSAT(models.Model):
+    """Solicitud al servicio de Descarga Masiva del SAT (CFDI 4.0, XML).
+
+    El SAT responde de forma asíncrona: primero acepta la solicitud, después
+    la procesa y al terminar entrega uno o varios paquetes ZIP. Solo se piden
+    CFDI vigentes: los cancelados no deben entrar al sistema.
+    """
+
+    class Tipo(models.TextChoices):
+        EMITIDOS = 'emitidos', 'Emitidos (ventas, notas, anticipos, REP)'
+        RECIBIDOS = 'recibidos', 'Recibidos (compras y gastos)'
+
+    class Estado(models.TextChoices):
+        ACEPTADA = 'aceptada', 'Aceptada por el SAT'
+        EN_PROCESO = 'en_proceso', 'En proceso'
+        TERMINADA = 'terminada', 'Terminada'
+        DESCARGADA = 'descargada', 'Paquetes descargados'
+        SIN_DATOS = 'sin_datos', 'Sin CFDI en el periodo'
+        RECHAZADA = 'rechazada', 'Rechazada'
+        ERROR = 'error', 'Error'
+        VENCIDA = 'vencida', 'Vencida'
+
+    ESTADOS_ABIERTOS = (Estado.ACEPTADA, Estado.EN_PROCESO, Estado.TERMINADA)
+
+    tipo = models.CharField(max_length=10, choices=Tipo.choices, default=Tipo.EMITIDOS)
+    fecha_inicio = models.DateField()
+    fecha_fin = models.DateField()
+    rfc_solicitante = models.CharField(max_length=13, blank=True)
+    rfc_contraparte = models.CharField(
+        max_length=13, blank=True,
+        help_text='Opcional: solo CFDI con este RFC (receptor en emitidos, emisor en recibidos).',
+    )
+    id_solicitud = models.CharField(max_length=64, unique=True, null=True, blank=True)
+    estado = models.CharField(max_length=12, choices=Estado.choices, default=Estado.ACEPTADA)
+    codigo_estatus = models.CharField(max_length=10, blank=True)
+    mensaje = models.TextField(blank=True)
+    numero_cfdis = models.PositiveIntegerField(default=0)
+    ultima_verificacion = models.DateTimeField(null=True, blank=True)
+    creado_por = models.ForeignKey(
+        'auth.User', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='solicitudes_descarga_sat',
+    )
+    creado_en = models.DateTimeField(auto_now_add=True)
+    actualizado_en = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return (
+            f'{self.get_tipo_display().split(" (")[0]} '
+            f'{self.fecha_inicio:%d/%m/%Y}–{self.fecha_fin:%d/%m/%Y}'
+        )
+
+    @property
+    def abierta(self):
+        return self.estado in self.ESTADOS_ABIERTOS
+
+    class Meta:
+        verbose_name = 'Descarga SAT'
+        verbose_name_plural = 'Descargas SAT'
+        ordering = ['-creado_en']
+        indexes = [models.Index(fields=['estado', 'tipo'])]
+
+
+class PaqueteDescargaSAT(models.Model):
+    """Paquete ZIP con XML entregado por el SAT para una solicitud."""
+
+    solicitud = models.ForeignKey(
+        SolicitudDescargaSAT, on_delete=models.CASCADE, related_name='paquetes',
+    )
+    id_paquete = models.CharField(max_length=80, unique=True)
+    archivo = models.FileField(upload_to='sat/paquetes/%Y/%m/', blank=True)
+    numero_xml = models.PositiveIntegerField(default=0)
+    descargado_en = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return self.id_paquete
+
+    @property
+    def descargado(self):
+        return bool(self.archivo)
+
+    class Meta:
+        verbose_name = 'Paquete SAT'
+        verbose_name_plural = 'Paquetes SAT'
+        ordering = ['id']

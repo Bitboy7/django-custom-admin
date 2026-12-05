@@ -12,6 +12,7 @@ PagoVenta / DocumentoCFDI, conforme a la taxonomía del cliente:
   - Recibo Electrónico de Pago     → PagoVenta + DocumentoCFDI (resta saldo)
 """
 import json
+from collections import defaultdict
 import re
 import unicodedata
 from datetime import date, datetime
@@ -665,6 +666,10 @@ def _serializar_detalle_complemento(parsed, *, vinculo_pago=None):
     }
     if vinculo_pago:
         detalle['vinculo_pago'] = vinculo_pago
+    if parsed.get('ajuste_manual'):
+        # Corrección capturada a mano (p. ej. desde el índice de una carga por
+        # lote); conserva lo que decía el XML para poder auditarla.
+        detalle['ajuste_manual'] = parsed['ajuste_manual']
     return detalle
 
 
@@ -810,6 +815,173 @@ def _crear_anticipo(parsed, cliente, cuenta):
     return anticipo
 
 
+def _plan_aplicacion_anticipos(parsed, cliente):
+    """Reparte el anticipo que aplica un CFDI con TipoRelacion 07.
+
+    En la aplicación de anticipo por descuento, la factura de la venta trae el
+    anticipo en ``Descuento`` y su Total es lo que queda por cobrar. Se consume
+    ese descuento de los anticipos relacionados, en el orden del XML.
+
+    Retorna ``[(anticipo, monto)]``. Lanza ``ValueError`` si los anticipos no
+    están en el sistema o no alcanzan: aplicar de menos dejaría saldo a favor
+    inflado, y la venta no debe registrarse a medias.
+    """
+    descuento = Decimal(str(parsed.get('descuento') or 0)).quantize(Decimal('0.01'))
+    if parsed.get('tipo_relacion') != '07' or descuento <= 0:
+        return []
+    return _repartir_anticipo(parsed, cliente, descuento, _uuids_cfdi_relacionados(parsed))
+
+
+def _plan_anticipo_por_egreso(parsed, cliente):
+    """Anticipo que consume una nota de crédito con TipoRelacion 07.
+
+    Es la otra forma que admite el SAT: la factura de la venta se emite por el
+    total (relacionando el anticipo) y una nota de crédito relacionada con esa
+    factura aplica el anticipo. El anticipo se toma de lo que relaciona la
+    factura (o de la propia nota, si relaciona directamente el anticipo).
+    """
+    if parsed.get('tipo_relacion') != '07':
+        return []
+    monto = Decimal(str(parsed.get('monto') or 0)).quantize(Decimal('0.01'))
+    if monto <= 0:
+        return []
+    if parsed.get('anticipos_relacionados'):
+        # Anticipo indicado a mano cuando la factura relacionada no lo declara.
+        return _repartir_anticipo(parsed, cliente, monto, parsed['anticipos_relacionados'])
+    relacionados = [u.strip().upper() for u in _uuids_cfdi_relacionados(parsed) if u]
+    candidatos = []
+    for uuid in relacionados:
+        doc = DocumentoCFDI.objects.filter(
+            uuid__iexact=uuid, tipo=DocumentoCFDI.TipoDocumento.INGRESO,
+        ).first()
+        if doc is not None and doc.tipo_relacion == '07':
+            candidatos += (doc.detalle_complemento or {}).get('relacionados') or []
+        else:
+            candidatos.append(uuid)
+    return _repartir_anticipo(parsed, cliente, monto, candidatos)
+
+
+def _repartir_anticipo(parsed, cliente, importe, uuids):
+    """Toma ``importe`` de los anticipos ``uuids`` en orden; ver arriba."""
+    folio = parsed.get('folio_factura') or parsed.get('uuid')
+    if Decimal(str(parsed.get('impuestos_trasladados') or 0)) > 0:
+        raise ValueError(
+            f'{folio}: aplica un anticipo y tiene impuestos trasladados; '
+            'regístralo manualmente para calcular el anticipo con impuestos.'
+        )
+    moneda = parsed.get('moneda_venta') or 'MXN'
+    plan, faltantes, pendiente, descuento = [], [], importe, importe
+    for uuid in uuids:
+        anticipo = Anticipo.duplicado_por_uuid(uuid)
+        if anticipo is None or anticipo.cliente_id != cliente.pk:
+            faltantes.append(uuid)
+            continue
+        if str(anticipo.monto.currency) != moneda:
+            raise ValueError(
+                f'{folio}: el anticipo #{anticipo.pk} está en otra moneda.'
+            )
+        disponible = Decimal(str(anticipo.saldo_disponible())).quantize(Decimal('0.01'))
+        monto = min(disponible, pendiente)
+        if monto > 0:
+            plan.append((anticipo, monto))
+            pendiente -= monto
+        if pendiente <= 0:
+            break
+    if pendiente > 0:
+        detalle = (
+            f" Anticipos relacionados que no están en el sistema: {', '.join(faltantes)}."
+            if faltantes else ''
+        )
+        raise ValueError(
+            f'{folio}: aplica {descuento:,.2f} de anticipo, pero los anticipos '
+            f'relacionados solo tienen {descuento - pendiente:,.2f} disponible.{detalle}'
+        )
+    return plan
+
+
+def _aplicar_anticipos(plan, venta, doc):
+    """Consume los anticipos del plan y deja la traza en el documento."""
+    aplicados = []
+    for anticipo, monto in plan:
+        anticipo.registrar_aplicacion(monto)
+        anticipo.save(update_fields=[
+            'monto_aplicado', 'monto_aplicado_currency', 'estado_anticipo',
+        ])
+        aplicados.append({
+            'anticipo_id': anticipo.pk,
+            'uuid': anticipo.uuid_cfdi or '',
+            'monto': str(monto),
+        })
+    if venta is not None and plan and not venta.anticipo_id:
+        venta.anticipo = plan[0][0]
+        venta.save(update_fields=['anticipo'])
+    detalle = dict(doc.detalle_complemento or {})
+    detalle['anticipos_aplicados'] = aplicados
+    doc.detalle_complemento = detalle
+    doc.save(update_fields=['detalle_complemento'])
+
+
+def _plan_pagos_por_documento(parsed, documentos_docto):
+    """Prepara un PagoVenta por DoctoRelacionado de un REP de un solo Pago.
+
+    Retorna ``(plan, motivo)``: ``plan`` es una lista de
+    ``(venta, monto, moneda)`` con el ``ImpPagado`` exacto de cada factura, o
+    ``None`` con el motivo por el que no se puede aplicar sin revisión. Nunca
+    topa importes: si un ImpPagado excede el saldo, el REP queda en revisión.
+    """
+    pago = (parsed.get('pagos') or [None])[0]
+    moneda_pago = (pago or {}).get('moneda') or 'MXN'
+    por_uuid = {doc.uuid.strip().upper(): doc for doc in documentos_docto if doc.uuid}
+    plan = []
+    acumulado = defaultdict(Decimal)
+    for docto in (pago or {}).get('doctos') or []:
+        documento = por_uuid.get((docto.get('uuid') or '').strip().upper())
+        venta = documento.venta if documento else None
+        if venta is None:
+            return None, 'documento_sin_venta'
+        moneda = docto.get('moneda') or moneda_pago
+        if moneda != moneda_pago or moneda != str(venta.monto.currency):
+            return None, 'moneda_distinta_revision'
+        if venta.modalidad_pago != Ventas.ModalidadPago.CREDITO or \
+                venta.estado_cobranza not in ('Pendiente', 'Parcial', 'Vencido'):
+            return None, 'venta_no_abierta'
+        monto = Decimal(str(docto.get('pagado') or 0))
+        if monto <= 0:
+            return None, 'monto_docto_invalido'
+        acumulado[venta.pk] += monto
+        if acumulado[venta.pk] > Decimal(str(venta.saldo_por_cobrar())) + Decimal('0.01'):
+            return None, 'monto_excede_saldo'
+        plan.append((venta, monto, moneda))
+    return (plan, '') if plan else (None, 'sin_doctos')
+
+
+def _crear_pagos_por_documento(parsed, plan, cuenta, doc):
+    pago_cfdi = parsed['pagos'][0]
+    fecha_pago = pago_cfdi.get('fecha') or parsed.get('fecha_emision_cfdi') or timezone.now().date()
+    creados = []
+    for venta, monto, moneda in plan:
+        cuenta_destino = cuenta or venta.cuenta
+        if cuenta_destino is None:
+            raise ValueError('Selecciona la cuenta bancaria para registrar este pago.')
+        pago = PagoVenta.objects.create(
+            venta=venta,
+            fecha_pago=fecha_pago,
+            monto_pago=Money(monto, moneda),
+            tipo_cambio=_tipo_cambio_recibo(parsed, venta, moneda),
+            cuenta_destino=cuenta_destino,
+            metodo_pago=PagoVenta.MetodoPago.TRANSFERENCIA,
+            referencia=pago_cfdi.get('num_operacion') or '',
+            folio_rep=parsed.get('folio_num') or None,
+            uuid_rep=parsed.get('uuid') or None,
+        )
+        creados.append(pago)
+    doc.detalle_complemento['vinculo_pago'].update(
+        estado='pagos_por_documento', pagos_venta=[p.pk for p in creados],
+    )
+    doc.save(update_fields=['detalle_complemento'])
+    return creados
+
+
 def _crear_recibo_pago(parsed, cliente, cuenta, archivo_pdf=None, archivo_xml=None):
     pagos = parsed.get('pagos') or []
     referencias, documentos_docto, pendientes, ventas = (
@@ -818,9 +990,14 @@ def _crear_recibo_pago(parsed, cliente, cuenta, archivo_pdf=None, archivo_xml=No
     cliente_discordante = not _documentos_docto_pertenecen_al_cliente(
         documentos_docto, cliente
     )
+    # Una factura del REP sin venta (p. ej. un remanente de anticipo) impide
+    # cargar el pago a otra venta: antes se cargaba el REP completo a la única
+    # venta resuelta.
+    documento_sin_venta = any(not doc.venta_id for doc in documentos_docto)
     venta = (
         ventas[0]
         if len(ventas) == 1 and not pendientes and not cliente_discordante
+        and not documento_sin_venta
         else None
     )
     relacionado = _resolver_cfdi_relacionado(parsed, cliente=cliente)
@@ -828,12 +1005,26 @@ def _crear_recibo_pago(parsed, cliente, cuenta, archivo_pdf=None, archivo_xml=No
     pago_existente, estado_vinculo = _resolver_pago_venta_exacto(
         parsed.get('uuid'), venta,
     )
+    plan_por_documento = None
     if cliente_discordante:
         estado_vinculo = 'cliente_documento_discordante'
         pago_existente = None
-    elif len(ventas) > 1:
-        estado_vinculo = 'multiples_ventas_revision'
+    elif documento_sin_venta and not pendientes:
+        estado_vinculo = 'documento_sin_venta'
         pago_existente = None
+    elif len(ventas) > 1:
+        pago_existente = None
+        estado_vinculo = 'multiples_ventas_revision'
+        uuid_rep = (parsed.get('uuid') or '').strip()
+        if (
+            len(pagos) == 1 and not pendientes and uuid_rep
+            and not PagoVenta.objects.filter(uuid_rep__iexact=uuid_rep).exists()
+        ):
+            plan_por_documento, motivo = _plan_pagos_por_documento(
+                parsed, documentos_docto
+            )
+            if plan_por_documento is None:
+                estado_vinculo = motivo
     elif pendientes:
         estado_vinculo = 'uuid_documento_no_encontrado'
         pago_existente = None
@@ -872,6 +1063,10 @@ def _crear_recibo_pago(parsed, cliente, cuenta, archivo_pdf=None, archivo_xml=No
         doc.pago_venta = pago_existente
         doc.save(update_fields=['pago_venta'])
         return pago_existente, doc
+
+    if plan_por_documento:
+        creados = _crear_pagos_por_documento(parsed, plan_por_documento, cuenta, doc)
+        return creados, doc
 
     if puede_crear_pago and venta.modalidad_pago == Ventas.ModalidadPago.CREDITO and \
             venta.estado_cobranza in ('Pendiente', 'Parcial', 'Vencido'):
@@ -914,13 +1109,14 @@ def _crear_recibo_pago(parsed, cliente, cuenta, archivo_pdf=None, archivo_xml=No
 
 @transaction.atomic
 def importar_cfdi(parsed, *, cliente=None, producto=None, sucursal=None, cuenta=None,
-                  archivo_pdf=None, archivo_xml=None, termino_credito=None):
+                  archivo_pdf=None, archivo_xml=None, termino_credito=None, subtipo=None):
     """
     Importa un CFDI ya parseado y clasificado.
 
+    ``subtipo`` permite corregir a mano la clasificación automática.
     Retorna (objeto_principal, documento, subtipo).
     """
-    subtipo = classify_subtipo(parsed)
+    subtipo = subtipo or classify_subtipo(parsed)
     uuid = (parsed.get('uuid') or '').strip()
     existente = (
         DocumentoCFDI.objects.filter(uuid__iexact=uuid).first()
@@ -954,12 +1150,21 @@ def importar_cfdi(parsed, *, cliente=None, producto=None, sucursal=None, cuenta=
     kwargs_doc = {'archivo_pdf': archivo_pdf, 'archivo_xml': archivo_xml}
 
     if subtipo in ('venta_nacional', 'venta_exportacion', 'ingreso_servicio'):
+        plan_anticipos = _plan_aplicacion_anticipos(parsed, cliente)
+        if plan_anticipos and Decimal(str(parsed.get('monto') or 0)) <= 0:
+            # El anticipo cubrió toda la venta: no queda nada por cobrar, así
+            # que solo se conserva el documento fiscal y se consume el anticipo.
+            doc = crear_documento(parsed, cliente=cliente, subtipo=subtipo, **kwargs_doc)
+            _aplicar_anticipos(plan_anticipos, None, doc)
+            return doc, doc, subtipo
         venta = _crear_venta(
             parsed, cliente, producto, sucursal, cuenta,
             es_servicio=subtipo == 'ingreso_servicio',
             termino_credito=termino_credito,
         )
         doc = crear_documento(parsed, cliente=cliente, venta=venta, subtipo=subtipo, **kwargs_doc)
+        if plan_anticipos:
+            _aplicar_anticipos(plan_anticipos, venta, doc)
         vincular_notas_pendientes(doc)
         return venta, doc, subtipo
 
@@ -970,20 +1175,25 @@ def importar_cfdi(parsed, *, cliente=None, producto=None, sucursal=None, cuenta=
         )
 
     if subtipo in ('nota_cargo', 'nota_credito'):
+        plan_anticipos = (
+            _plan_anticipo_por_egreso(parsed, cliente)
+            if subtipo == 'nota_credito' else []
+        )
         venta = resolver_venta(parsed, cliente=cliente)
         doc = crear_documento(
             parsed, cliente=cliente, venta=venta, subtipo=subtipo,
             cfdi_relacionado=_resolver_cfdi_relacionado(parsed, cliente=cliente),
             **kwargs_doc,
         )
+        if plan_anticipos:
+            _aplicar_anticipos(plan_anticipos, None, doc)
         return doc, doc, subtipo
 
     if subtipo == 'remanente_anticipo':
         monto = Decimal(str(parsed.get('monto') or 0))
         if monto == 0:
-            # Un CFDI de aplicacion de anticipo puede quedar en cero cuando el
-            # descuento cancela por completo el subtotal. Se conserva como
-            # documento fiscal, pero no genera un nuevo saldo a favor.
+            # Un CFDI de anticipo en cero no genera saldo a favor; se conserva
+            # solo como documento fiscal.
             doc = crear_documento(
                 parsed, cliente=cliente, subtipo=subtipo, **kwargs_doc
             )

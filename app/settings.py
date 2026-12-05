@@ -585,6 +585,17 @@ if not DEBUG and not TURNSTILE_ENABLED:
         'Turnstile desactivado en producción: faltan TURNSTILE_SITE_KEY / TURNSTILE_SECRET_KEY.'
     )
 
+# ─── Descarga Masiva del SAT (e.firma de la empresa) ────────────────────────
+# Certificado y llave: en base64 (*_B64, cómodo para Dokploy) o como ruta a
+# archivo (*_PATH). La contraseña solo por entorno. Sin las tres piezas la
+# descarga queda desactivada y el admin lo indica.
+SAT_EFIRMA_CER_B64  = os.getenv('SAT_EFIRMA_CER_B64', '')
+SAT_EFIRMA_KEY_B64  = os.getenv('SAT_EFIRMA_KEY_B64', '')
+SAT_EFIRMA_CER_PATH = os.getenv('SAT_EFIRMA_CER_PATH', '')
+SAT_EFIRMA_KEY_PATH = os.getenv('SAT_EFIRMA_KEY_PATH', '')
+SAT_EFIRMA_PASSWORD = os.getenv('SAT_EFIRMA_PASSWORD', '')
+SAT_HTTP_TIMEOUT    = int(os.getenv('SAT_HTTP_TIMEOUT', '60'))
+
 # Internationalization
 # https://docs.djangoproject.com/en/5.0/topics/i18n/
 

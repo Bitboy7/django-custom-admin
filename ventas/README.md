@@ -159,6 +159,46 @@ operativo.
 - `CFDIImportServiceTest.test_recibo_pago_usd_conserva_tipo_cambio_del_complemento`
   — un REP en USD conserva `TipoCambioP` al crear su `PagoVenta`.
 
+## Descarga Masiva del SAT
+
+Trae los XML de CFDI **vigentes** directo del SAT con la e.firma de la empresa,
+sin descargarlos del PAC (Blikon) ni subirlos a mano. Usa `satcfdi` y el servicio
+web de Descarga Masiva del SAT.
+
+1. **Admin → Descargas SAT → Agregar**: tipo (emitidos/recibidos) y periodo. El
+   SAT acepta la solicitud y la procesa en minutos u horas.
+2. Acción **Verificar en el SAT y descargar paquetes**, o el cron
+   `python manage.py sat_descarga sincronizar`. Al terminar guarda los ZIP.
+3. En cada paquete, **Revisar e importar** abre la importación masiva de siempre
+   (cliente, producto, sucursal, cuenta). Los UUID ya importados se marcan como
+   duplicados, así que repetir un periodo es seguro.
+
+Línea de comandos:
+
+```bash
+python manage.py sat_descarga solicitar --desde 2026-03-01 --hasta 2026-07-31
+python manage.py sat_descarga solicitar --ayer            # para un cron diario
+python manage.py sat_descarga sincronizar
+```
+
+Variables de entorno (nunca en el repositorio):
+
+| Variable | Descripción |
+|---|---|
+| `SAT_EFIRMA_CER_B64` o `SAT_EFIRMA_CER_PATH` | Certificado `.cer` de la e.firma (base64 o ruta) |
+| `SAT_EFIRMA_KEY_B64` o `SAT_EFIRMA_KEY_PATH` | Llave privada `.key` (base64 o ruta) |
+| `SAT_EFIRMA_PASSWORD` | Contraseña de la llave |
+| `SAT_HTTP_TIMEOUT` | Segundos por petición al SAT (default 60) |
+
+Para obtener el base64 en PowerShell:
+`[Convert]::ToBase64String([IO.File]::ReadAllBytes("firma.cer"))`.
+
+Límites del SAT: no acepta dos solicitudes vigentes con los mismos parámetros y
+limita las repeticiones de por vida para el mismo periodo; por eso el sistema
+reutiliza la solicitud abierta en lugar de crear otra.
+
+Lógica: `ventas/services/sat_descarga_service.py`. Pruebas: `ventas/tests_sat_descarga.py`.
+
 ## Documentacion complementaria
 
 - Especificacion XP: [Docs/VENTAS_XP_SPEC.md](../Docs/VENTAS_XP_SPEC.md)

@@ -1241,7 +1241,7 @@ class CFDIImportServiceTest(ReporteCobranzaBaseTest):
         self.assertNotEqual(documento.venta_id, venta_anterior.pk)
         self.assertEqual(documento.cfdi_relacionado_id, documento_sustituido.pk)
 
-    def test_importar_rep_con_doctos_de_varias_ventas_requiere_revision(self):
+    def test_importar_rep_con_doctos_de_varias_ventas_crea_un_pago_por_factura(self):
         cliente = self._cliente('Cliente REP varias ventas')
         venta_uno = self._venta_credito(cliente, '162480.00')
         DocumentoCFDI.objects.create(
@@ -1277,13 +1277,21 @@ class CFDIImportServiceTest(ReporteCobranzaBaseTest):
             parsed, cliente=cliente, cuenta=self.cuenta,
         )
 
-        self.assertIsNone(pago)
+        # Cada DoctoRelacionado genera su propio PagoVenta con el ImpPagado
+        # exacto; el REP no se asigna a una sola venta.
+        self.assertEqual(
+            sorted(p.monto_pago.amount for p in pago),
+            [Decimal('500.00'), Decimal('162480.00')],
+        )
         self.assertIsNone(documento.venta_id)
         self.assertEqual(
             documento.detalle_complemento['vinculo_pago']['estado'],
-            'multiples_ventas_revision',
+            'pagos_por_documento',
         )
-        self.assertEqual(PagoVenta.objects.filter(venta__cliente=cliente).count(), 0)
+        venta_uno.refresh_from_db()
+        venta_dos.refresh_from_db()
+        self.assertEqual(venta_uno.estado_cobranza, 'Pagado')
+        self.assertEqual(venta_dos.estado_cobranza, 'Pagado')
 
     def test_pago_20_sin_factura_relacionada_se_conserva_pendiente(self):
         cliente = self._cliente('EMSEGA MARKET sin factura')

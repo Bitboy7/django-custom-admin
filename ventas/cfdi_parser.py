@@ -209,6 +209,20 @@ def parse_cfdi(xml_bytes: bytes) -> dict:
     except InvalidOperation:
         monto = Decimal('0')
 
+    def _decimal_attr(el, name):
+        try:
+            return Decimal(attr(el, name, '0') or '0')
+        except InvalidOperation:
+            return Decimal('0')
+
+    subtotal = _decimal_attr(root, 'SubTotal')
+    # En la aplicación de anticipos (TipoRelacion 07) el Descuento es el
+    # anticipo que se descuenta de la venta.
+    descuento = _decimal_attr(root, 'Descuento')
+    impuestos_trasladados = _decimal_attr(
+        root.find(f'{{{cfdi_ns}}}Impuestos'), 'TotalImpuestosTrasladados'
+    )
+
     metodo_pago = attr(root, 'MetodoPago')  # PUE = Contado, PPD = Crédito
     modalidad_pago = 'Credito' if metodo_pago == 'PPD' else 'Contado'
 
@@ -329,6 +343,9 @@ def parse_cfdi(xml_bytes: bytes) -> dict:
         'folio_factura': folio_factura,
         'fecha_emision_cfdi': fecha_emision_cfdi,
         'monto': monto,
+        'subtotal': subtotal,
+        'descuento': descuento,
+        'impuestos_trasladados': impuestos_trasladados,
         'moneda_venta': moneda_venta,
         'tipo_cambio': tipo_cambio,
         'incoterm': incoterm,
@@ -481,23 +498,48 @@ def classify_naturaleza_conceptos(parsed: dict) -> str:
     return next(iter(naturalezas), 'producto')
 
 
+# Clave y unidad que el SAT indica para el CFDI que ampara un anticipo
+# ("Anticipo del bien o servicio").
+CLAVE_ANTICIPO = ('84111506', 'ACT')
+
+
+def es_cfdi_de_anticipo(parsed: dict) -> bool:
+    """Indica si un CFDI de ingreso ampara un anticipo recibido.
+
+    Se reconoce por la clave/unidad del SAT para anticipos o por las palabras
+    anticipo/remanente en cualquier parte de los conceptos (no solo en los
+    primeros 100 caracteres: hay CFDI que detallan la transferencia y dicen
+    "se emite este CFDI por anticipo" al final).
+    """
+    conceptos = parsed.get('conceptos') or []
+    textos = [parsed.get('descripcion') or '']
+    for concepto in conceptos:
+        clave = (concepto.get('clave_prod_serv') or '').strip()
+        unidad = (concepto.get('clave_unidad') or '').strip().upper()
+        if (clave, unidad) == CLAVE_ANTICIPO:
+            return True
+        textos.append(concepto.get('descripcion') or '')
+    texto = ' '.join(textos).lower()
+    return 'anticipo' in texto or 'remanente' in texto
+
+
 def classify_subtipo(parsed: dict) -> str:
     """
-    Clasifica un CFDI parseado en uno de los 6 subtipos de negocio.
+    Clasifica un CFDI parseado en uno de los subtipos de negocio.
 
     Reglas:
       - Pago (P)                          → recibo_pago
       - Egreso (E)                        → nota_credito
       - Ingreso (I) + TipoRelacion 02     → nota_cargo
-      - Ingreso (I) + TipoRelacion 07 o
-        concepto anticipo/remanente       → remanente_anticipo
+      - Ingreso (I) + TipoRelacion 07     → venta que aplica un anticipo: se
+        clasifica como venta; el anticipo aplicado es su Descuento
+      - Ingreso (I) de anticipo           → remanente_anticipo (saldo a favor)
       - Ingreso (I) de servicios          → ingreso de servicio
       - Ingreso (I) con bienes/servicios  → ingreso mixto (revisión manual)
       - Ingreso (I) de productos          → venta (nacional/exportación)
     """
     tipo_comprobante = (parsed.get('tipo_comprobante') or 'I').upper()
     tipo_relacion = parsed.get('tipo_relacion') or ''
-    descripcion = (parsed.get('descripcion') or '').lower()
 
     if tipo_comprobante == 'P':
         return 'recibo_pago'
@@ -507,7 +549,9 @@ def classify_subtipo(parsed: dict) -> str:
     # Ingreso
     if tipo_relacion == '02':
         return 'nota_cargo'
-    if tipo_relacion == '07' or 'anticipo' in descripcion or 'remanente' in descripcion:
+    # Relación 07 = "CFDI por aplicación de anticipo": es la venta, no un
+    # anticipo nuevo, aunque su descripción mencione el anticipo.
+    if tipo_relacion != '07' and es_cfdi_de_anticipo(parsed):
         return 'remanente_anticipo'
     if tipo_relacion in ('01', '03'):
         return 'nota_credito'
