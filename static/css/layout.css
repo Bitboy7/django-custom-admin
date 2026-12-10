@@ -660,14 +660,36 @@ html body aside#jazzy-sidebar :is(.nav-sidebar, .sidebar-menu) > .nav-item > .na
   font-size: 1rem;
   text-align: center;
 }
+/* Flecha de grupo: caja fija de 16px centrada con el texto. AdminLTE la
+   desplaza con translateY(-50%) porque la posiciona en absoluto; aquí va en
+   línea, así que ese desplazamiento la recortaba en los ítems de una línea. */
 html body aside#jazzy-sidebar :is(.nav-sidebar, .sidebar-menu) > .nav-item > .nav-link .right,
 html body aside#jazzy-sidebar :is(.nav-sidebar, .sidebar-menu) > .nav-item > .nav-link .nav-arrow {
-  position: static;
+  position: static !important;
   float: none;
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
   margin-left: auto;
   flex-shrink: 0;
-  font-size: 0.7rem;
-  opacity: 0.7;
+  font-size: 0.68rem;
+  line-height: 1;
+  opacity: 0.65;
+  transform: none;
+  animation: none;
+  transition: transform var(--duration-normal, 220ms) var(--ease-spring, ease), opacity var(--duration-fast, 150ms) ease;
+}
+html body aside#jazzy-sidebar :is(.nav-sidebar, .sidebar-menu) > .nav-item > .nav-link:hover .nav-arrow {
+  opacity: 0.95;
+}
+html body aside#jazzy-sidebar :is(.nav-sidebar, .sidebar-menu) > .nav-item.menu-open > .nav-link .right,
+html body aside#jazzy-sidebar :is(.nav-sidebar, .sidebar-menu) > .nav-item.menu-open > .nav-link .nav-arrow {
+  transform: rotate(90deg);
+  opacity: 0.95;
+}
+@media (prefers-reduced-motion: reduce) {
+  html body aside#jazzy-sidebar :is(.nav-sidebar, .sidebar-menu) .nav-arrow { transition: none; }
 }
 html body aside#jazzy-sidebar :is(.nav-sidebar, .sidebar-menu) > .nav-item > .nav-link p,
 html body aside#jazzy-sidebar :is(.nav-sidebar, .sidebar-menu) > .nav-item > .nav-link i,
@@ -850,4 +872,27 @@ body .main-footer {
   font-family: var(--font-body);
   font-size: var(--font-size-xs);
   color: var(--text-muted) !important;
+}
+
+/* ── Sidebar fija (sidebar_fixed) ──────────────────────────────────
+   La barra ocupa todo el alto de la ventana en cualquier página, por
+   larga que sea; si el menú no cabe, se desplaza por dentro con una
+   barra de scroll discreta en vez de la oculta de Jazzmin. */
+html body.layout-fixed aside#jazzy-sidebar.main-sidebar {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--sidebar-scrollbar, rgba(255, 255, 255, 0.18)) transparent;
+}
+html body.layout-fixed aside#jazzy-sidebar.main-sidebar::-webkit-scrollbar {
+  width: 4px;
+}
+html body.layout-fixed aside#jazzy-sidebar.main-sidebar::-webkit-scrollbar-thumb {
+  background: var(--sidebar-scrollbar, rgba(255, 255, 255, 0.18));
+  border-radius: var(--radius-full, 9999px);
 }
