@@ -1059,9 +1059,15 @@ def filtrar_filas_conciliacion(
         tiene_cobro_sin_cfdi = _tiene_cobros_sin_cfdi(fila)
         if incidencia == 'cfdi_sin_venta' and not tiene_cfdi_sin_venta:
             continue
+        # ``sat`` lo agrega la vista con los CFDI del SAT que no están cargados.
+        falta_sat = bool((fila.get('sat') or {}).get('total'))
         if incidencia == 'cobro_sin_cfdi' and not tiene_cobro_sin_cfdi:
             continue
-        if incidencia == 'any' and not (tiene_cfdi_sin_venta or tiene_cobro_sin_cfdi):
+        if incidencia == 'falta_sat' and not falta_sat:
+            continue
+        if incidencia == 'any' and not (
+            tiene_cfdi_sin_venta or tiene_cobro_sin_cfdi or falta_sat
+        ):
             continue
 
         resultado.append(fila)

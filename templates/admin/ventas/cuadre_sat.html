@@ -1,0 +1,206 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static %}
+
+{% block title %}{{ title }} | {{ site_title }}{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">{% trans "Inicio" %}</a>
+  &rsaquo; <a href="{% url 'admin:app_list' app_label='ventas' %}">Ventas</a>
+  &rsaquo; <a href="{% url 'admin:ventas_cliente_changelist' %}">Clientes</a>
+  &rsaquo; <a href="{{ conciliacion_url }}">Conciliación de CFDI</a>
+  &rsaquo; Cuadrar con el SAT
+</div>
+{% endblock %}
+
+{% block extrahead %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'css/conciliacion.css' %}">
+<link rel="stylesheet" href="{% static 'css/cuadre-sat.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="conciliacion-page cuadre-page">
+  <div class="conc-card">
+    <header class="conc-head">
+      <div class="conc-head-ico" aria-hidden="true"><i class="fas fa-wand-magic-sparkles"></i></div>
+      <div class="conc-head-text">
+        <h1 class="conc-title">Cuadrar con el SAT</h1>
+        <p class="conc-sub">
+          Carga al sistema los CFDI emitidos vigentes que el SAT tiene y el sistema no. Primero se
+          <strong>simula</strong>: nada se guarda hasta que revises el resultado y lo apliques.
+        </p>
+      </div>
+      <div class="conc-head-actions">
+        <a class="conc-crosslink" href="{{ conciliacion_url }}">
+          <i class="fas fa-arrow-left" aria-hidden="true"></i> Volver a la conciliación
+        </a>
+      </div>
+    </header>
+
+    <form class="conc-filters" method="get">
+      <label class="conc-filter">
+        <span>Desde</span>
+        <input type="date" name="fecha_inicio" value="{{ fecha_inicio }}">
+      </label>
+      <label class="conc-filter">
+        <span>Hasta</span>
+        <input type="date" name="fecha_fin" value="{{ fecha_fin }}">
+      </label>
+      {% for pk in filtro_ids %}<input type="hidden" name="cliente_id" value="{{ pk }}">{% endfor %}
+      <button type="submit" class="conc-filter-btn">Actualizar</button>
+      {% if fecha_inicio != fecha_corte or fecha_fin or filtro_ids %}
+      <a class="conc-filter-clear" href="?">Toda la temporada</a>
+      {% endif %}
+    </form>
+    <p class="conc-filter-help">
+      La temporada empieza el {{ fecha_corte }}. También entran los CFDI anteriores que un CFDI del periodo paga,
+      corrige o aplica (por ejemplo, la factura que salda un REP) si tampoco están en el sistema.
+      {% if cobertura %}SAT descargado del {{ cobertura.desde|date:"d/m/Y" }} al {{ cobertura.hasta|date:"d/m/Y" }}.{% endif %}
+    </p>
+
+    {% if not cobertura %}
+    <div class="conc-note conc-sat-note cuadre-note" role="note">
+      <span class="conc-note-ico" aria-hidden="true"><i class="fas fa-cloud-arrow-down"></i></span>
+      <p><strong>No hay descargas de CFDI emitidos.</strong> Descárgalos primero en el Centro SAT.</p>
+    </div>
+    {% elif not total %}
+    <div class="conc-note conc-note--ok conc-sat-note cuadre-note" role="note">
+      <span class="conc-note-ico" aria-hidden="true"><i class="fas fa-circle-check"></i></span>
+      <p><strong>Nada que cuadrar:</strong> todo lo que el SAT tiene en este periodo ya está en el sistema.</p>
+    </div>
+    {% else %}
+    <form method="post" enctype="multipart/form-data" class="cuadre-form">
+      {% csrf_token %}
+      <input type="hidden" name="fecha_inicio" value="{{ fecha_inicio }}">
+      <input type="hidden" name="fecha_fin" value="{{ fecha_fin }}">
+      {% for pk in filtro_ids %}<input type="hidden" name="cliente_id" value="{{ pk }}">{% endfor %}
+
+      <div class="cuadre-kpis">
+        <div class="cuadre-kpi"><span>CFDI por cargar</span><strong>{{ total }}</strong></div>
+        <div class="cuadre-kpi"><span>Clientes</span><strong>{{ filas|length }}</strong></div>
+        <div class="cuadre-kpi"><span>Anteriores al periodo (relacionados)</span><strong>{{ por_cierre }}</strong></div>
+        {% if sin_cliente %}
+        <div class="cuadre-kpi is-warn"><span>Receptores sin cliente</span><strong>{{ sin_cliente|length }}</strong></div>
+        {% endif %}
+      </div>
+
+      <h2 class="cuadre-h2">Valores por cliente</h2>
+      <p class="cuadre-help">
+        El SAT no dice de qué sucursal ni a qué cuenta entró cada operación. Se proponen los que más ha usado cada
+        cliente; <span class="cuadre-tag is-warn">revisar</span> marca los que no salen de su historial.
+        La cuenta se usa en ventas de contado, anticipos y pagos de REP; el producto, solo si el CFDI no lo identifica.
+      </p>
+      <div class="conc-tablewrap">
+        <table class="conc-table cuadre-table">
+          <thead>
+            <tr>
+              <th scope="col" class="center">Incluir</th>
+              <th scope="col">Cliente</th>
+              <th scope="col" class="num">CFDI</th>
+              <th scope="col">Sucursal</th>
+              <th scope="col">Cuenta MXN</th>
+              <th scope="col">Cuenta USD</th>
+              <th scope="col">Producto por omisión</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for f in filas %}{% with pk=f.cliente.pk s=f.sugerido %}
+            <tr>
+              <td class="center">
+                <input type="checkbox" name="incluir_{{ pk }}" value="1" checked
+                       aria-label="Incluir {{ f.cliente.nombre }}">
+              </td>
+              <th scope="row">
+                <span class="cuadre-cliente">{{ f.cliente.nombre }}</span>
+                <span class="cuadre-meta">
+                  {% for tipo, n in f.por_tipo.items %}{% if not forloop.first %} · {% endif %}{{ n }} {% if tipo == 'I' %}ingreso{{ n|pluralize }}{% elif tipo == 'E' %}egreso{{ n|pluralize }}{% else %}REP{% endif %}{% endfor %}
+                  {% if f.por_cierre %} · {{ f.por_cierre }} anterior{{ f.por_cierre|pluralize:"es" }}{% endif %}
+                </span>
+              </th>
+              <td class="num">{{ f.total }}</td>
+              <td>
+                <select name="sucursal_{{ pk }}" class="conc-filter-select" aria-label="Sucursal de {{ f.cliente.nombre }}">
+                  <option value="">—</option>
+                  {% for suc in sucursales %}<option value="{{ suc.pk }}"{% if suc.pk == s.sucursal %} selected{% endif %}>{{ suc.nombre }}</option>{% endfor %}
+                </select>
+                {% if s.sucursal_origen == 'general' %}<span class="cuadre-tag is-warn" title="El cliente no tiene ventas: es la sucursal más usada en general.">revisar</span>
+                {% elif s.sucursal_origen == 'varias' %}<span class="cuadre-tag is-warn" title="El cliente ha vendido en varias sucursales: se propone la más usada. Usa un índice CSV para indicar la de cada CFDI.">varias</span>{% endif %}
+              </td>
+              {% for c in f.cuentas %}
+              <td>
+                <select name="cuenta_{{ pk }}_{{ c.moneda }}" class="conc-filter-select" aria-label="Cuenta {{ c.moneda }} de {{ f.cliente.nombre }}">
+                  <option value="">—</option>
+                  {% for cuenta in cuentas %}<option value="{{ cuenta.pk }}"{% if cuenta.pk == c.id %} selected{% endif %}>{{ cuenta }}</option>{% endfor %}
+                </select>
+                {% if c.revisar %}<span class="cuadre-tag is-warn" title="El cliente no tiene movimientos en {{ c.moneda }}: es la cuenta más usada en general.">revisar</span>{% endif %}
+              </td>
+              {% endfor %}
+              <td>
+                <select name="producto_{{ pk }}" class="conc-filter-select" aria-label="Producto por omisión de {{ f.cliente.nombre }}">
+                  <option value="">Solo si el CFDI lo identifica</option>
+                  {% for p in productos %}<option value="{{ p.pk }}">{{ p }}</option>{% endfor %}
+                </select>
+              </td>
+            </tr>
+            {% endwith %}{% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      {% if sin_cliente %}
+      <details class="cuadre-details">
+        <summary>{{ sin_cliente|length }} receptor{{ sin_cliente|length|pluralize:"es" }} sin cliente en el sistema: sus CFDI quedarán en revisión</summary>
+        <ul class="cuadre-list">
+          {% for rfc, nombre, n in sin_cliente %}<li><strong>{{ rfc }}</strong> {{ nombre }} · {{ n }} CFDI</li>{% endfor %}
+        </ul>
+        <p class="cuadre-help">Da de alta al cliente (o completa su RFC o número de registro fiscal si es extranjero) y vuelve a simular.</p>
+      </details>
+      {% endif %}
+
+      <details class="cuadre-details">
+        <summary>Índice CSV por CFDI (opcional)</summary>
+        <p class="cuadre-help">
+          Para casos que no caben en un valor por cliente: sucursal o cuenta distinta por CFDI, o ajustes aprobados.
+          Columnas: <code>uuid</code> y, opcionales, <code>cliente_id</code>, <code>sucursal_id</code>, <code>cuenta_id</code>,
+          <code>producto_id</code>, <code>termino_credito_id</code>, <code>subtipo</code>, <code>relacionados</code>,
+          <code>anticipos</code> y <code>nota_ajuste</code> (obligatoria si hay ajustes). Es el mismo formato de
+          <code>importar_cfdi_lote</code>. Lo del índice manda sobre los valores por cliente.
+        </p>
+        <input type="file" name="indice" accept=".csv,text/csv">
+      </details>
+
+      <div class="cuadre-submit">
+        <button type="submit" class="conc-filter-btn">
+          <i class="fas fa-flask" aria-hidden="true"></i> Simular cuadre
+        </button>
+        <span>La simulación corre en segundo plano y no guarda nada. {% if not puede_aplicar %}Para aplicarla después necesitas permiso de alta de ventas, CFDI, pagos y anticipos.{% endif %}</span>
+      </div>
+    </form>
+    {% endif %}
+
+    {% if recientes %}
+    <h2 class="cuadre-h2">Corridas recientes</h2>
+    <div class="conc-tablewrap">
+      <table class="conc-table cuadre-table">
+        <thead><tr><th scope="col">#</th><th scope="col">Tipo</th><th scope="col">Periodo</th><th scope="col">Estado</th><th scope="col" class="num">Importados</th><th scope="col" class="num">Revisión</th><th scope="col">Usuario</th><th scope="col">Fecha</th></tr></thead>
+        <tbody>
+          {% for e in recientes %}
+          <tr>
+            <td><a href="{% url 'admin:ventas_cliente_cuadre_sat_ejecucion' e.pk %}">{{ e.pk }}</a></td>
+            <td>{{ e.get_modo_display }}</td>
+            <td>{{ e.fecha_inicio|date:"d/m/Y"|default:"inicio" }} – {{ e.fecha_fin|date:"d/m/Y"|default:"hoy" }}</td>
+            <td><span class="cuadre-estado is-{{ e.estado }}">{{ e.get_estado_display }}</span></td>
+            <td class="num">{{ e.resultado.resumen.importados|default:"—" }}</td>
+            <td class="num">{{ e.resultado.resumen.revision|default:"—" }}</td>
+            <td>{{ e.creado_por|default:"—" }}</td>
+            <td>{{ e.creado_en|date:"d/m/Y H:i" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

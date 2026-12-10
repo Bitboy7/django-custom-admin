@@ -287,9 +287,15 @@
         </details>
         <input type="hidden" name="orden" value="-fecha">
         <input type="hidden" name="pagina" value="1">
+        <input type="hidden" name="cliente" value="">
       </form>
 
       <div class="csat-resumen-bar" data-explorar-resumen aria-live="polite">
+        <button type="button" class="csat-chip-cliente" data-r-cliente hidden
+                title="Quitar el filtro de cliente">
+          <span data-r-cliente-nombre></span>
+          <i class="fas fa-xmark" aria-hidden="true"></i>
+        </button>
         <span data-r-total>—</span>
         <span class="csat-resumen-montos" data-r-montos></span>
         <button type="button" class="csat-link-btn" data-r-faltan hidden></button>

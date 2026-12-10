@@ -12,6 +12,16 @@ from ventas.services.cfdi_import_service import (
     _resolver_pago_venta_exacto,
     _serializar_detalle_complemento,
 )
+from ventas.services.cuadre_sat_service import xml_sat_por_uuid
+
+
+def _existe(archivo):
+    if not archivo or not archivo.name:
+        return False
+    try:
+        return archivo.storage.exists(archivo.name)
+    except (OSError, ValueError):
+        return False
 
 
 class Command(BaseCommand):
@@ -22,6 +32,10 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument('--cliente-id', type=int)
+        parser.add_argument(
+            '--uuid', action='append', default=None,
+            help='Solo el REP con este UUID (se puede repetir).',
+        )
         parser.add_argument('--dry-run', action='store_true')
 
     def handle(self, *args, **options):
@@ -30,26 +44,42 @@ class Command(BaseCommand):
         ).select_related('cliente', 'venta').order_by('pk')
         if options.get('cliente_id'):
             documentos = documentos.filter(cliente_id=options['cliente_id'])
+        if options.get('uuid') is not None:
+            documentos = documentos.filter(
+                uuid__in=[u.strip().upper() for u in options['uuid'] if u]
+            )
+        documentos = list(documentos)
+
+        # Si el XML no está en el storage se usa el original que trajo la
+        # Descarga Masiva del SAT (mismo UUID). Se leen por paquete, no uno a uno.
+        sin_archivo = [d for d in documentos if not _existe(d.archivo_xml)]
+        xml_sat = xml_sat_por_uuid(d.uuid for d in sin_archivo)
 
         dry_run = options.get('dry_run', False)
         conteo = Counter()
-        for documento in documentos.iterator():
+        for documento in documentos:
             conteo['procesados'] += 1
             cambios = {}
             parsed = None
             archivo = documento.archivo_xml
-            existe_xml = bool(archivo and archivo.name)
-
-            if existe_xml:
-                try:
-                    existe_xml = archivo.storage.exists(archivo.name)
-                except (OSError, ValueError):
-                    existe_xml = False
+            contenido = None
+            existe_xml = _existe(archivo)
 
             if existe_xml:
                 try:
                     with archivo.open('rb') as xml_file:
-                        parsed = parse_cfdi(xml_file.read())
+                        contenido = xml_file.read()
+                except OSError:
+                    existe_xml = False
+            if not existe_xml:
+                contenido = xml_sat.get((documento.uuid or '').strip().upper())
+                existe_xml = contenido is not None
+                if existe_xml:
+                    conteo['xml_desde_sat'] += 1
+
+            if existe_xml:
+                try:
+                    parsed = parse_cfdi(contenido)
                 except Exception as exc:
                     conteo['xml_con_error'] += 1
                     self.stderr.write(
@@ -167,6 +197,7 @@ class Command(BaseCommand):
             f'{modo}: {conteo["procesados"]} REP procesados; '
             f'{conteo["con_cambios"]} con cambios; '
             f'{conteo["actualizados"]} actualizados; '
+            f'{conteo["xml_desde_sat"]} XML tomados del SAT; '
             f'{conteo["xml_faltante"]} XML faltantes; '
             f'{conteo["xml_con_error"]} XML con error; '
             f'{conteo["uuid_sin_coincidencia"]} UUID sin coincidencia; '

@@ -5,10 +5,14 @@ Ejemplos:
     python manage.py sat_descarga solicitar --ayer --tipo recibidos
     python manage.py sat_descarga sincronizar
     python manage.py sat_descarga indexar
+    python manage.py sat_descarga completar --dry-run
 
 ``sincronizar`` verifica las solicitudes abiertas y descarga los paquetes listos;
 los XML se importan después desde el Centro SAT. ``indexar`` reconstruye el índice
 de búsqueda de los paquetes ya descargados (útil tras actualizar el sistema).
+
+``completar`` toma de los paquetes del SAT el XML de los documentos del sistema que
+no lo tienen y, con él, completa el detalle por factura de los REP.
 """
 from datetime import date, timedelta
 
@@ -35,6 +39,8 @@ class Command(BaseCommand):
 
         sub.add_parser('sincronizar', help='Verifica solicitudes abiertas y descarga paquetes.')
         sub.add_parser('indexar', help='Indexa para el Centro SAT los paquetes ya descargados.')
+        completar = sub.add_parser('completar', help='Adjunta XML del SAT y completa el detalle de los REP.')
+        completar.add_argument('--dry-run', action='store_true', help='Solo informa; no guarda cambios.')
 
     def handle(self, *args, **options):
         try:
@@ -42,6 +48,8 @@ class Command(BaseCommand):
                 self._solicitar(options)
             elif options['accion'] == 'indexar':
                 self._indexar()
+            elif options['accion'] == 'completar':
+                self._completar(options['dry_run'])
             else:
                 self._sincronizar()
         except sat.ConfiguracionSATError as exc:
@@ -81,6 +89,16 @@ class Command(BaseCommand):
             total += n
             self.stdout.write(f'Paquete {paquete.id_paquete}: {n} CFDI indexados.')
         self.stdout.write(self.style.SUCCESS(f'Listo: {total} CFDI indexados.'))
+
+    def _completar(self, dry_run):
+        from ventas.services.cuadre_sat_service import completar_desde_sat
+
+        conteo = completar_desde_sat(dry_run=dry_run, stdout=self.stdout)
+        modo = 'DRY-RUN' if dry_run else 'Aplicado'
+        self.stdout.write(self.style.SUCCESS(
+            f'{modo}: {conteo["sin_xml"]} documentos sin XML; {conteo["adjuntados"]} con XML del SAT; '
+            f'{conteo["no_en_sat"]} no están en los paquetes descargados.'
+        ))
 
     def _sincronizar(self):
         solicitudes = sat.sincronizar_pendientes()

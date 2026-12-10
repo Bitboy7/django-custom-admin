@@ -1,0 +1,202 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static %}
+
+{% block title %}{{ title }} | {{ site_title }}{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">{% trans "Inicio" %}</a>
+  &rsaquo; <a href="{% url 'admin:app_list' app_label='ventas' %}">Ventas</a>
+  &rsaquo; <a href="{% url 'admin:ventas_cliente_changelist' %}">Clientes</a>
+  &rsaquo; <a href="{{ conciliacion_url }}">Conciliación de CFDI</a>
+  &rsaquo; <a href="{{ nueva_url }}">Cuadrar con el SAT</a>
+  &rsaquo; {{ ejecucion.get_modo_display }} #{{ ejecucion.pk }}
+</div>
+{% endblock %}
+
+{% block extrahead %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'css/conciliacion.css' %}">
+<link rel="stylesheet" href="{% static 'css/cuadre-sat.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="conciliacion-page cuadre-page" data-cuadre-estado="{{ estado_url }}" data-en-curso="{{ ejecucion.en_curso|yesno:'1,0' }}">
+  <div class="conc-card">
+    <header class="conc-head">
+      <div class="conc-head-ico" aria-hidden="true"><i class="fas {% if ejecucion.modo == 'aplicar' %}fa-check-double{% else %}fa-flask{% endif %}"></i></div>
+      <div class="conc-head-text">
+        <h1 class="conc-title">
+          {% if ejecucion.modo == 'aplicar' %}Cuadre aplicado{% else %}Simulación del cuadre{% endif %} #{{ ejecucion.pk }}
+          <span class="cuadre-estado is-{{ ejecucion.estado }}">{{ ejecucion.get_estado_display }}</span>
+        </h1>
+        <p class="conc-sub">
+          Periodo {{ ejecucion.fecha_inicio|date:"d/m/Y"|default:"desde el inicio" }} – {{ ejecucion.fecha_fin|date:"d/m/Y"|default:"hoy" }}
+          · {{ ejecucion.creado_por|default:"—" }} · {{ ejecucion.creado_en|date:"d/m/Y H:i" }}
+          {% if ejecucion.origen %}· de la <a href="{% url 'admin:ventas_cliente_cuadre_sat_ejecucion' ejecucion.origen.pk %}">simulación #{{ ejecucion.origen.pk }}</a>{% endif %}
+        </p>
+      </div>
+      <div class="conc-head-actions">
+        {% if resultado %}
+        <a class="conc-export-btn" href="?formato=csv"><i class="fas fa-file-csv" aria-hidden="true"></i> CSV</a>
+        {% endif %}
+        <a class="conc-crosslink" href="{{ conciliacion_url }}">
+          <i class="fas fa-scale-balanced" aria-hidden="true"></i> Conciliación
+        </a>
+      </div>
+    </header>
+
+    {% if ejecucion.en_curso %}
+    <div class="conc-note conc-sat-note cuadre-note" role="status" aria-live="polite">
+      <span class="conc-note-ico" aria-hidden="true"><i class="fas fa-spinner fa-spin"></i></span>
+      <div>
+        <p>
+          <strong>{% if ejecucion.modo == 'aplicar' %}Cargando{% else %}Simulando{% endif %} {{ ejecucion.total }} CFDI…</strong>
+          <span data-cuadre-avance>{% if ejecucion.procesados %}{{ ejecucion.procesados }} de {{ ejecucion.total }}{% endif %}</span>
+        </p>
+        <p>Puedes salir de esta página; el proceso sigue en segundo plano. Se actualiza sola al terminar.</p>
+      </div>
+    </div>
+    {% elif ejecucion.estado == 'error' %}
+    <div class="conc-note conc-note--warn conc-sat-note cuadre-note" role="alert">
+      <span class="conc-note-ico" aria-hidden="true"><i class="fas fa-triangle-exclamation"></i></span>
+      <p><strong>No terminó:</strong> {{ ejecucion.mensaje }}</p>
+    </div>
+    {% endif %}
+
+    {% if resumen %}
+    <div class="cuadre-kpis">
+      <div class="cuadre-kpi is-ok">
+        <span>{% if ejecucion.modo == 'aplicar' %}Importados{% else %}Se importarían{% endif %}</span>
+        <strong>{{ resumen.importados }}</strong>
+      </div>
+      <div class="cuadre-kpi{% if resumen.revision %} is-warn{% endif %}"><span>En revisión</span><strong>{{ resumen.revision }}</strong></div>
+      {% if resumen.omitidos %}<div class="cuadre-kpi"><span>Omitidos</span><strong>{{ resumen.omitidos }}</strong></div>{% endif %}
+      <div class="cuadre-kpi"><span>Anteriores al periodo</span><strong>{{ resumen.por_cierre }}</strong></div>
+    </div>
+
+    {% if ejecucion.modo == 'simular' and ejecucion.estado == 'terminada' %}
+    <div class="cuadre-apply">
+      {% if aplicacion %}
+      <p>
+        Esta simulación ya se aplicó:
+        <a href="{% url 'admin:ventas_cliente_cuadre_sat_ejecucion' aplicacion.pk %}">aplicación #{{ aplicacion.pk }}</a>
+        ({{ aplicacion.get_estado_display|lower }}).
+      </p>
+      {% elif puede_aplicar %}
+      <form method="post">
+        {% csrf_token %}
+        <button type="submit" class="conc-filter-btn">
+          <i class="fas fa-check" aria-hidden="true"></i> Aplicar: importar {{ resumen.importados }} CFDI
+        </button>
+        <span>
+          Se vuelve a ejecutar con los mismos valores y cada CFDI se guarda por separado. Lo que quedó en revisión no se toca.
+          Si los datos cambiaron desde la simulación, el resultado puede variar.
+        </span>
+      </form>
+      {% elif resumen.importados %}
+      <p>Para aplicar necesitas permiso de alta de ventas, CFDI, pagos y anticipos.</p>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    {% if resultado.saldos %}
+    <h2 class="cuadre-h2">Cómo cambia el saldo</h2>
+    <div class="conc-tablewrap">
+      <table class="conc-table cuadre-table">
+        <thead><tr><th scope="col">Cliente</th><th scope="col">Moneda</th><th scope="col" class="num">Por cobrar antes</th><th scope="col" class="num">Por cobrar después</th><th scope="col" class="num">Anticipos antes</th><th scope="col" class="num">Anticipos después</th></tr></thead>
+        <tbody>
+          {% for s in resultado.saldos %}
+          <tr>
+            <th scope="row">{{ s.cliente }}</th>
+            <td>{{ s.moneda }}</td>
+            <td class="num">{{ s.por_cobrar_antes }}</td>
+            <td class="num"><strong>{{ s.por_cobrar_despues }}</strong></td>
+            <td class="num">{{ s.anticipos_antes }}</td>
+            <td class="num"><strong>{{ s.anticipos_despues }}</strong></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+
+    {% if resultado.revision %}
+    <h2 class="cuadre-h2">Requieren revisión ({{ resumen.revision }})</h2>
+    <p class="cuadre-help">
+      {% for motivo, n in resumen.por_motivo.items %}{% if not forloop.first %} · {% endif %}{{ motivo }}: <strong>{{ n }}</strong>{% endfor %}.
+      “Depende de…” indica la causa de fondo: al resolver ese CFDI, los que dependen de él suelen entrar en la siguiente simulación.
+    </p>
+    <div class="conc-tablewrap">
+      <table class="conc-table cuadre-table">
+        <thead><tr><th scope="col">Folio</th><th scope="col">Fecha</th><th scope="col">Tipo</th><th scope="col">Cliente</th><th scope="col" class="num">Total</th><th scope="col">Motivo</th></tr></thead>
+        <tbody>
+          {% for f in resultado.revision %}
+          <tr>
+            <td>
+              <a href="{{ centro_sat_url }}?tab=explorar&amp;q={{ f.uuid }}" title="{{ f.uuid }}">{{ f.folio }}</a>
+              {% if f.por_cierre %}<span class="cuadre-tag" title="Anterior al periodo; entró porque otro CFDI del periodo lo relaciona.">anterior</span>{% endif %}
+            </td>
+            <td>{{ f.fecha }}</td>
+            <td>{{ f.subtipo_label }}</td>
+            <td>{{ f.cliente }}<span class="cuadre-meta">{{ f.rfc }}</span></td>
+            <td class="num">{% if f.moneda != 'XXX' %}{{ f.total }} {{ f.moneda }}{% else %}—{% endif %}</td>
+            <td><strong>{{ f.motivo }}</strong>{% if f.detalle %}<span class="cuadre-meta">{{ f.detalle }}</span>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+
+    {% if resultado.importados %}
+    <details class="cuadre-details">
+      <summary>
+        {% if ejecucion.modo == 'aplicar' %}Importados{% else %}Se importarían{% endif %} ({{ resumen.importados }}):
+        {% for tipo, n in resumen.por_subtipo.items %}{% if not forloop.first %} · {% endif %}{{ n }} {{ tipo|lower }}{% endfor %}
+      </summary>
+      <div class="conc-tablewrap">
+        <table class="conc-table cuadre-table">
+          <thead><tr><th scope="col">Folio</th><th scope="col">Fecha</th><th scope="col">Tipo</th><th scope="col">Cliente</th><th scope="col" class="num">Total</th></tr></thead>
+          <tbody>
+            {% for f in resultado.importados %}
+            <tr>
+              <td>{% if f.doc_id %}<a href="{% url 'admin:ventas_documentocfdi_change' f.doc_id %}" title="{{ f.uuid }}">{{ f.folio }}</a>{% else %}<span title="{{ f.uuid }}">{{ f.folio }}</span>{% endif %}
+                {% if f.por_cierre %}<span class="cuadre-tag">anterior</span>{% endif %}</td>
+              <td>{{ f.fecha }}</td>
+              <td>{{ f.subtipo_label }}</td>
+              <td>{{ f.cliente }}</td>
+              <td class="num">{% if f.moneda != 'XXX' %}{{ f.total }} {{ f.moneda }}{% else %}—{% endif %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </details>
+    {% endif %}
+
+    {% if resultado.omitidos %}
+    <details class="cuadre-details">
+      <summary>Omitidos ({{ resumen.omitidos }})</summary>
+      <ul class="cuadre-list">
+        {% for f in resultado.omitidos %}<li><strong>{{ f.folio }}</strong> {{ f.cliente }} · {{ f.detalle }}</li>{% endfor %}
+      </ul>
+    </details>
+    {% endif %}
+    {% endif %}
+
+    <details class="cuadre-details">
+      <summary>Valores usados</summary>
+      <ul class="cuadre-list">
+        {% for v in valores %}
+        <li><strong>{{ v.cliente }}</strong>: sucursal {{ v.sucursal|default:"—" }}{% for m, c in v.cuentas %}, cuenta {{ m }} {{ c|default:"—" }}{% endfor %}, producto {{ v.producto|default:"según el CFDI" }}</li>
+        {% empty %}<li>Sin valores por cliente.</li>{% endfor %}
+        {% if indice_total %}<li>Índice CSV {{ indice_nombre }}: {{ indice_total }} CFDI.</li>{% endif %}
+      </ul>
+    </details>
+
+    <p class="cuadre-foot"><a href="{{ nueva_url }}"><i class="fas fa-rotate" aria-hidden="true"></i> Nueva simulación</a></p>
+  </div>
+</div>
+<script src="{% static 'js/cuadre-sat.js' %}" defer></script>
+{% endblock %}

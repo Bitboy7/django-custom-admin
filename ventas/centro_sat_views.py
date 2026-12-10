@@ -19,7 +19,7 @@ from django.conf import settings
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.db.models import Count, Exists, OuterRef, Q, Sum
+from django.db.models import Count, Q, Sum
 from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.template.loader import render_to_string
@@ -27,7 +27,8 @@ from django.template.response import TemplateResponse
 from django.urls import path, reverse
 from django.utils import timezone
 
-from .models import Anticipo, CFDIDescargadoSAT, Cliente, DocumentoCFDI, SolicitudDescargaSAT
+from .models import CFDIDescargadoSAT, Cliente, DocumentoCFDI, SolicitudDescargaSAT
+from .services import cuadre_sat_service as cuadre
 from .services import sat_descarga_service as sat
 from .services import sat_worker
 
@@ -155,6 +156,10 @@ def _fecha(valor):
         return date.fromisoformat((valor or '').strip()) if valor else None
     except ValueError:
         return None
+
+
+def _cliente_de(valor):
+    return Cliente.objects.filter(pk=int(valor)).first() if str(valor or '').isdigit() else None
 
 
 class CentroSATMixin:
@@ -364,13 +369,17 @@ class CentroSATMixin:
     # ── Explorar ──────────────────────────────────────────────────────────
     @staticmethod
     def _en_sistema_q():
-        return Exists(DocumentoCFDI.objects.filter(uuid=OuterRef('uuid'))) | Exists(
-            Anticipo.objects.filter(uuid_cfdi=OuterRef('uuid')).exclude(estado_anticipo='Cancelado'))
+        return cuadre.en_sistema_q()
 
     def _cfdis_filtrados(self, params):
         qs = CFDIDescargadoSAT.objects.annotate(en_sistema=self._en_sistema_q())
         if params.get('solicitud'):
             qs = qs.filter(paquete__solicitud_id=params.get('solicitud'))
+        cliente = _cliente_de(params.get('cliente'))
+        if params.get('cliente'):
+            # Mismo criterio que el cuadre de la conciliación: RFC exacto, o
+            # NumRegIdTrib para el RFC genérico de extranjero.
+            qs = qs.filter(cuadre.filtro_receptor(cliente)) if cliente else qs.none()
         if params.get('tipo_descarga') in SolicitudDescargaSAT.Tipo.values:
             qs = qs.filter(tipo_descarga=params['tipo_descarga'])
         q = (params.get('q') or '').strip()
@@ -430,8 +439,10 @@ class CentroSATMixin:
             'tipos_venta': TIPOS_VENTA,
             'orden': request.GET.get('orden') or '-fecha',
         }, request=request)
+        cliente = _cliente_de(request.GET.get('cliente'))
         return JsonResponse({
             'html': html,
+            'cliente': cliente.nombre if cliente else '',
             'total': pagina.paginator.count,
             'faltan': qs.filter(en_sistema=False, estatus='Vigente', tipo_comprobante__in=TIPOS_VENTA)
             .exclude(archivo='').count(),

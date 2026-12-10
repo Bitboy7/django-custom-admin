@@ -318,8 +318,11 @@ class ClienteResource(resources.ModelResource):
             row['id'] = next_id
         
 
+from .cuadre_sat_views import CuadreSATMixin  # noqa: E402
+
+
 @admin.register(Cliente)
-class ClienteAdmin(ImportExportModelAdmin, ModelAdmin):
+class ClienteAdmin(CuadreSATMixin, ImportExportModelAdmin, ModelAdmin):
     resource_class = ClienteResource
     import_form_class = ImportForm
     export_form_class = ExportForm
@@ -467,6 +470,7 @@ class ClienteAdmin(ImportExportModelAdmin, ModelAdmin):
             filtrar_filas_conciliacion,
             monedas_disponibles_conciliacion,
         )
+        from .services.cuadre_sat_service import brecha_sat as brecha_sat_conciliacion
 
         def _parse(valor):
             if not valor:
@@ -515,10 +519,23 @@ class ClienteAdmin(ImportExportModelAdmin, ModelAdmin):
             estado_saldo_raw if estado_saldo_raw in estado_saldo_valido else ''
         )
 
+        # Cuadre contra el SAT: CFDI emitidos vigentes que no están en el
+        # sistema. Se adjunta a cada fila (no altera saldos ni la caché).
+        brecha_sat = brecha_sat_conciliacion(
+            fecha_inicio=_parse(inicio_raw),
+            fecha_fin=_parse(fin_raw),
+            cliente_ids=selected_cliente_ids,
+        )
+        filas_completas = [
+            {**fila, 'sat': brecha_sat['por_cliente'].get(fila['cliente'].pk)}
+            for fila in filas_completas
+        ]
+
         incidencia_choices = [
             ('any', 'Cualquier incidencia'),
             ('cobro_sin_cfdi', 'Cobros sin CFDI vinculado'),
             ('cfdi_sin_venta', 'CFDI sin venta asociada'),
+            ('falta_sat', 'CFDI del SAT sin cargar'),
         ]
         incidencia_valida = {value for value, _label in incidencia_choices}
         incidencia_raw = request.GET.get('incidencia', '')
@@ -578,6 +595,10 @@ class ClienteAdmin(ImportExportModelAdmin, ModelAdmin):
             selected_incidencia=selected_incidencia,
             filtros_activos=filtros_activos,
             filtro_sucursal_activo=bool(selected_sucursal_id),
+            brecha_sat=brecha_sat,
+            centro_sat_url=reverse('admin:ventas_solicituddescargasat_centro'),
+            cuadre_sat_url=reverse('admin:ventas_cliente_cuadre_sat'),
+            puede_cuadrar_sat=request.user.has_perm('ventas.view_solicituddescargasat'),
         )
     
     def reporte_cliente_completo(self, request, client_id):

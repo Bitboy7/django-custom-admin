@@ -49,7 +49,7 @@
         <p>
           <strong>“Sin vincular”</strong> muestra notas de cargo/crédito o recibos de pago que no se pudieron
           ligar a una venta. <strong>Eso no significa que la venta no tenga factura.</strong> Para ver si una
-          venta está sin CFDI, revisa el desglose que aparece al dar clic en “Cobros contado / sin REP”.
+          venta está sin CFDI, revisa el desglose que aparece al dar clic en “Contado / sin REP”.
         </p>
       </div>
 
@@ -58,19 +58,28 @@
         <div>
           <p>
             <strong>El saldo conciliado</strong> se calcula así:<br>
-            Facturado + Notas de cargo − Notas de crédito − Pagos (REP) − Cobros contado/sin REP − Anticipos.
+            Facturado + Notas de cargo − Notas de crédito − Pagos (REP) − Contado/sin REP − Anticipos.
             Todo se agrupa por moneda.
           </p>
           <p>
             <strong>Facturado, notas y pagos REP</strong> salen de los CFDI vigentes registrados en el sistema.
-            <strong>Cobros contado / sin REP</strong> son pagos que ya se recibieron pero que aún no tienen un
+            <strong>Contado / sin REP</strong> son pagos que ya se recibieron pero que aún no tienen un
             REP asociado: ventas de contado y pagos manuales. Da clic en cualquier importe de estas columnas
             para ver de qué venta proviene.
           </p>
           <p>
-            <strong>Cobrado en pesos (equiv.)</strong> es una referencia operativa: suma los pagos registrados y
+            <strong>SAT sin cargar</strong> cuenta los CFDI emitidos vigentes que el SAT tiene y el sistema no
+            (por folio fiscal). Facturas y notas se ubican por fecha de emisión; los REP, por fecha de pago.
+            Mientras haya faltantes, el saldo conciliado no está cuadrado contra el SAT.
+          </p>
+          <p>
+            <strong>Cobrado en pesos</strong> (equivalente) es una referencia operativa: suma los pagos registrados y
             las ventas de contado, convertidos a pesos. No tiene por qué coincidir con la columna “Pagos (REP)”,
             porque una es información fiscal y la otra es información operativa.
+          </p>
+          <p>
+            <strong>Filtros:</strong> la moneda filtra los clientes con movimientos; los importes conservan su desglose completo.
+            “Saldos mixtos” identifica clientes con deuda y saldo a favor en monedas distintas.
           </p>
         </div>
       </div>
@@ -172,17 +181,72 @@
         </a>
       </span>
     </form>
+    {% if selected_moneda or filtro_sucursal_activo %}
     <p class="conc-filter-help">
-      La moneda filtra los clientes con movimientos; los importes conservan su desglose completo.
       {% if selected_moneda %}
-      El estado del saldo se evalúa en {{ selected_moneda }}.
-      {% else %}
-      “Saldos mixtos” identifica clientes con deuda y saldo a favor en monedas distintas.
+      La moneda filtra los clientes con movimientos; el estado del saldo se evalúa en {{ selected_moneda }}.
       {% endif %}
       {% if filtro_sucursal_activo %}
       <strong>Nota:</strong> al filtrar por sucursal se incluyen únicamente ventas, pagos y documentos vinculados a esa sucursal. Los anticipos y documentos sin venta asignada se excluyen del cálculo.
       {% endif %}
     </p>
+    {% endif %}
+
+    {% with cob=brecha_sat.cobertura %}
+    {% if not cob %}
+    <div class="conc-sat-bar" role="note">
+      <i class="fas fa-cloud-arrow-down conc-sat-ico" aria-hidden="true"></i>
+      <p class="conc-sat-msg"><strong>Todavía no se puede cuadrar contra el SAT:</strong> no hay descargas de CFDI emitidos.</p>
+      <div class="conc-sat-btns">
+        <a class="conc-sat-cuadrar" href="{{ centro_sat_url }}?tab=descargar">Descargar en el Centro SAT</a>
+      </div>
+    </div>
+    {% elif brecha_sat.total %}
+    <div class="conc-sat-bar conc-sat-bar--warn" role="note">
+      <i class="fas fa-circle-exclamation conc-sat-ico" aria-hidden="true"></i>
+      <p class="conc-sat-msg">
+        <strong>El SAT tiene {{ brecha_sat.total }} CFDI emitido{{ brecha_sat.total|pluralize }} vigente{{ brecha_sat.total|pluralize }} que no
+        {{ brecha_sat.total|pluralize:"está,están" }} en el sistema</strong>{% if brecha_sat.clientes_con_brecha %}
+        <span>· {{ brecha_sat.clientes_con_brecha }} cliente{{ brecha_sat.clientes_con_brecha|pluralize }}</span>{% endif %}
+      </p>
+      <details class="conc-sat-more">
+        <summary>Detalles <i class="fas fa-chevron-down" aria-hidden="true"></i></summary>
+        <div class="conc-sat-detail">
+          <p>El saldo conciliado solo considera lo que ya está cargado.</p>
+          {% if brecha_sat.sin_cliente and not selected_cliente_ids %}
+          <p>
+            {{ brecha_sat.sin_cliente.total }} CFDI van a {{ brecha_sat.rfcs_sin_cliente }} RFC sin cliente en el sistema
+            (o con RFC genérico sin registro fiscal extranjero); no aparecen en la tabla hasta dar de alta o completar el cliente.
+          </p>
+          {% endif %}
+          {% if puede_cuadrar_sat %}
+          <p>“Cuadrar con el SAT” primero simula la carga y muestra qué entra y qué requiere revisión, sin guardar nada.</p>
+          {% endif %}
+          <p>
+            SAT descargado del {{ cob.desde|date:"d/m/Y" }} al {{ cob.hasta|date:"d/m/Y" }}.
+            {% if filtro_sucursal_activo %}El SAT no distingue sucursal: los faltantes son del cliente completo.{% endif %}
+          </p>
+        </div>
+      </details>
+      <div class="conc-sat-btns">
+        <a class="conc-sat-link" href="{{ centro_sat_url }}?tab=explorar&amp;sistema=faltan&amp;tipo_descarga=emitidos{% if fecha_inicio %}&amp;desde={{ fecha_inicio }}{% endif %}{% if fecha_fin %}&amp;hasta={{ fecha_fin }}{% endif %}">Revisar en el Centro SAT</a>
+        {% if puede_cuadrar_sat %}
+        <a class="conc-sat-cuadrar" href="{{ cuadre_sat_url }}?fecha_inicio={{ fecha_inicio }}{% if fecha_fin %}&amp;fecha_fin={{ fecha_fin }}{% endif %}{% for pk in selected_cliente_ids %}&amp;cliente_id={{ pk }}{% endfor %}">
+          <i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> Cuadrar con el SAT
+        </a>
+        {% endif %}
+      </div>
+    </div>
+    {% else %}
+    <div class="conc-sat-bar conc-sat-bar--ok" role="note">
+      <i class="fas fa-circle-check conc-sat-ico" aria-hidden="true"></i>
+      <p class="conc-sat-msg">
+        <strong>Cuadra con el SAT:</strong> todos los CFDI emitidos vigentes de este periodo están en el sistema
+        <span>(SAT descargado del {{ cob.desde|date:"d/m/Y" }} al {{ cob.hasta|date:"d/m/Y" }}).</span>
+      </p>
+    </div>
+    {% endif %}
+    {% endwith %}
 
     {% if filas %}
     <div class="conc-tablewrap">
@@ -191,14 +255,15 @@
           <tr>
             <th class="cliente">Cliente</th>
             <th class="num">Facturado</th>
-            <th class="num">+ Notas cargo</th>
-            <th class="num">− Notas crédito</th>
-            <th class="num">− Pagos (REP)</th>
-            <th class="num" title="Ventas de contado y pagos operativos que no están respaldados por un REP. Pulsa un importe para ver el origen.">− Cobros contado / sin REP</th>
-            <th class="num">− Anticipos</th>
-            <th class="num" title="Total cobrado en el sistema (pagos registrados + ventas de contado) convertido a pesos con su tipo de cambio. Dato operativo, no fiscal: no proviene del CFDI y no cuadra con «Pagos (REP)» por diseño.">Cobrado en pesos (equiv.)</th>
+            <th class="num">+&nbsp;Notas cargo</th>
+            <th class="num">−&nbsp;Notas crédito</th>
+            <th class="num">−&nbsp;Pagos (REP)</th>
+            <th class="num" title="Ventas de contado y pagos operativos que no están respaldados por un REP. Pulsa un importe para ver el origen.">−&nbsp;Contado / sin REP</th>
+            <th class="num">−&nbsp;Anticipos</th>
+            <th class="num" title="Total cobrado en el sistema (pagos registrados + ventas de contado) convertido a pesos con su tipo de cambio. Dato operativo, no fiscal: no proviene del CFDI y no cuadra con «Pagos (REP)» por diseño.">Cobrado en pesos</th>
             <th class="num">Saldo conciliado</th>
             <th class="center">Sin vincular</th>
+            <th class="center sat" title="CFDI emitidos vigentes que el SAT tiene y el sistema no, en el periodo filtrado.">SAT sin cargar</th>
           </tr>
         </thead>
         <tbody>
@@ -210,13 +275,13 @@
             </td>
 
             <td class="num">
-              {% for m, v in f.detalle.facturado.items %}<span class="conc-amt">{{ v|floatformat:2 }}<span class="conc-cur">{{ m }}</span></span>{% empty %}<span class="conc-empty">—</span>{% endfor %}
+              {% for m, v in f.detalle.facturado.items %}<span class="conc-amt">{{ v|monto }}<span class="conc-cur">{{ m }}</span></span>{% empty %}<span class="conc-empty">—</span>{% endfor %}
             </td>
             <td class="num">
-              {% for m, v in f.detalle.notas_cargo.items %}<span class="conc-amt">{{ v|floatformat:2 }}<span class="conc-cur">{{ m }}</span></span>{% empty %}<span class="conc-empty">—</span>{% endfor %}
+              {% for m, v in f.detalle.notas_cargo.items %}<span class="conc-amt">{{ v|monto }}<span class="conc-cur">{{ m }}</span></span>{% empty %}<span class="conc-empty">—</span>{% endfor %}
             </td>
             <td class="num">
-              {% for m, v in f.detalle.notas_credito.items %}<span class="conc-amt">{{ v|floatformat:2 }}<span class="conc-cur">{{ m }}</span></span>{% empty %}<span class="conc-empty">—</span>{% endfor %}
+              {% for m, v in f.detalle.notas_credito.items %}<span class="conc-amt">{{ v|monto }}<span class="conc-cur">{{ m }}</span></span>{% empty %}<span class="conc-empty">—</span>{% endfor %}
             </td>
             <td class="num">
               {% for m, v in f.detalle.recibos_pago.items %}
@@ -228,9 +293,9 @@
                           aria-haspopup="true"
                           aria-expanded="false"
                           aria-controls="rep-origen-{{ f.cliente.id }}-{{ forloop.counter }}"
-                          aria-label="Ver aplicaciones REP por {{ v|floatformat:2 }} {{ m }} para {{ f.cliente.nombre }}"
+                          aria-label="Ver aplicaciones REP por {{ v|monto }} {{ m }} para {{ f.cliente.nombre }}"
                           title="{% trans 'Ver pago operativo, aplicación REP y saldo restante' %}">
-                    {{ v|floatformat:2 }}<span class="conc-cur">{{ m }}</span>
+                    {{ v|monto }}<span class="conc-cur">{{ m }}</span>
                   </button>
                 </span>
 
@@ -240,7 +305,7 @@
                   <div class="conc-pop-head">
                     <span class="conc-pop-title">{% trans "Aplicaciones REP" %} · {{ f.cliente.nombre }}</span>
                     <span class="conc-pop-sub">
-                      {% blocktrans count counter=aplicaciones|length with total=v|floatformat:2 currency=m %}{{ counter }} movimiento · Total aplicado {{ total }} {{ currency }}{% plural %}{{ counter }} movimientos · Total aplicado {{ total }} {{ currency }}{% endblocktrans %}
+                      {% blocktrans count counter=aplicaciones|length with total=v|monto currency=m %}{{ counter }} movimiento · Total aplicado {{ total }} {{ currency }}{% plural %}{{ counter }} movimientos · Total aplicado {{ total }} {{ currency }}{% endblocktrans %}
                     </span>
                   </div>
                   <div class="conc-pop-body">
@@ -260,7 +325,7 @@
                           <span class="conc-rep-status is-review">{% trans "Revisión requerida" %}</span>
                           {% endif %}
                         </div>
-                        <span class="conc-doc-amt">{{ rep.monto_rep_aplicado|floatformat:2 }}<span class="conc-cur">{{ rep.moneda }}</span></span>
+                        <span class="conc-doc-amt">{{ rep.monto_rep_aplicado|monto }}<span class="conc-cur">{{ rep.moneda }}</span></span>
                       </div>
 
                       <dl class="conc-rep-equation">
@@ -268,19 +333,19 @@
                           <dt>{% trans "Pago operativo" %}</dt>
                           <dd>
                             {% if rep.monto_operativo != None %}
-                            {{ rep.monto_operativo|floatformat:2 }}<span class="conc-cur">{{ rep.moneda_operativa }}</span>
+                            {{ rep.monto_operativo|monto }}<span class="conc-cur">{{ rep.moneda_operativa }}</span>
                             {% else %}{% trans "Sin PagoVenta vinculado" %}{% endif %}
                           </dd>
                         </div>
                         <div>
                           <dt>{% trans "REP aplicado" %}</dt>
-                          <dd>{{ rep.monto_rep_aplicado|floatformat:2 }}<span class="conc-cur">{{ rep.moneda }}</span></dd>
+                          <dd>{{ rep.monto_rep_aplicado|monto }}<span class="conc-cur">{{ rep.moneda }}</span></dd>
                         </div>
                         <div>
                           <dt>{% trans "Diferencia operativo-fiscal" %}</dt>
                           <dd>
                             {% if rep.diferencia_operativo_fiscal != None %}
-                            {{ rep.diferencia_operativo_fiscal|floatformat:2 }}<span class="conc-cur">{{ rep.moneda }}</span>
+                            {{ rep.diferencia_operativo_fiscal|monto }}<span class="conc-cur">{{ rep.moneda }}</span>
                             {% else %}{% trans "Monedas distintas; no se restan" %}{% endif %}
                           </dd>
                         </div>
@@ -288,9 +353,9 @@
                           <dt>{% trans "Remanente según REP" %}</dt>
                           <dd>
                             {% if rep.imp_saldo_insoluto != None %}
-                            {{ rep.imp_saldo_insoluto|floatformat:2 }}<span class="conc-cur">{{ rep.moneda }}</span>
+                            {{ rep.imp_saldo_insoluto|monto }}<span class="conc-cur">{{ rep.moneda }}</span>
                             {% elif rep.es_legacy %}
-                            {% trans "Monto histórico" %} · {{ rep.monto_rep_aplicado|floatformat:2 }}<span class="conc-cur">{{ rep.moneda }}</span>
+                            {% trans "Monto histórico" %} · {{ rep.monto_rep_aplicado|monto }}<span class="conc-cur">{{ rep.moneda }}</span>
                             {% else %}{% trans "Sin saldo insoluto en XML" %}{% endif %}
                           </dd>
                         </div>
@@ -331,7 +396,7 @@
                   </div>
                 </div>
                 {% else %}
-                <span class="conc-amt">{{ v|floatformat:2 }}<span class="conc-cur">{{ m }}</span></span>
+                <span class="conc-amt">{{ v|monto }}<span class="conc-cur">{{ m }}</span></span>
                 {% endif %}
                 {% endwith %}
               {% empty %}<span class="conc-empty">—</span>{% endfor %}
@@ -346,9 +411,9 @@
                           aria-haspopup="true"
                           aria-expanded="false"
                           aria-controls="cobros-origen-{{ f.cliente.id }}-{{ forloop.counter }}"
-                          aria-label="Ver origen de cobros por {{ v|floatformat:2 }} {{ m }} para {{ f.cliente.nombre }}"
+                          aria-label="Ver origen de cobros por {{ v|monto }} {{ m }} para {{ f.cliente.nombre }}"
                           title="Ver ventas y pagos que forman este importe">
-                    {{ v|floatformat:2 }}<span class="conc-cur">{{ m }}</span>
+                    {{ v|monto }}<span class="conc-cur">{{ m }}</span>
                   </button>
                 </span>
 
@@ -356,7 +421,7 @@
                      aria-label="Origen de cobros de {{ f.cliente.nombre }} en {{ m }}" hidden>
                   <div class="conc-pop-head">
                     <span class="conc-pop-title">Origen de cobros · {{ f.cliente.nombre }}</span>
-                    <span class="conc-pop-sub">{{ origenes|length }} movimiento{{ origenes|length|pluralize }} · Total {{ v|floatformat:2 }} {{ m }}</span>
+                    <span class="conc-pop-sub">{{ origenes|length }} movimiento{{ origenes|length|pluralize }} · Total {{ v|monto }} {{ m }}</span>
                   </div>
 
                   <div class="conc-pop-body">
@@ -370,7 +435,7 @@
                     </label>
                     <p class="conc-origin-summary" data-conc-origin-summary role="status" aria-live="polite"
                        data-total="{{ v|unlocalize }}" data-moneda="{{ m }}" data-count="{{ origenes|length }}">
-                      Mostrando {{ origenes|length }} movimientos · Total completo: {{ v|floatformat:2 }} {{ m }}
+                      Mostrando {{ origenes|length }} movimientos · Total completo: {{ v|monto }} {{ m }}
                     </p>
                     <p class="conc-origin-empty" data-conc-origin-empty hidden>{% trans "No hay movimientos de este tipo." %}</p>
                     {% for origen in origenes %}
@@ -380,18 +445,18 @@
                         <span class="conc-origin-kind">
                           {% if origen.tipo == 'venta_contado' %}{% trans "Venta de contado" %}{% elif origen.rep_aplicado %}{% trans "Diferencia operativo-fiscal" %}{% else %}{% trans "Pago operativo sin REP" %}{% endif %}
                         </span>
-                        <span class="conc-doc-amt">{{ origen.monto|floatformat:2 }}<span class="conc-cur">{{ origen.moneda }}</span></span>
+                        <span class="conc-doc-amt">{{ origen.monto|monto }}<span class="conc-cur">{{ origen.moneda }}</span></span>
                       </div>
 
                       {% if origen.monto_operativo != None %}
                       <div class="conc-origin-equation" aria-label="{% trans 'Comparación operativo-fiscal' %}">
-                        <div><span>{% trans "Pago operativo" %}</span><strong>{{ origen.monto_operativo|floatformat:2 }}<span class="conc-cur">{{ origen.moneda }}</span></strong></div>
-                        <div><span>{% trans "REP aplicado" %}</span><strong>{{ origen.rep_aplicado|floatformat:2 }}<span class="conc-cur">{{ origen.moneda }}</span></strong></div>
-                        <div><span>{% trans "Diferencia operativo-fiscal" %}</span><strong>{{ origen.diferencia_operativo_fiscal|floatformat:2 }}<span class="conc-cur">{{ origen.moneda }}</span></strong></div>
+                        <div><span>{% trans "Pago operativo" %}</span><strong>{{ origen.monto_operativo|monto }}<span class="conc-cur">{{ origen.moneda }}</span></strong></div>
+                        <div><span>{% trans "REP aplicado" %}</span><strong>{{ origen.rep_aplicado|monto }}<span class="conc-cur">{{ origen.moneda }}</span></strong></div>
+                        <div><span>{% trans "Diferencia operativo-fiscal" %}</span><strong>{{ origen.diferencia_operativo_fiscal|monto }}<span class="conc-cur">{{ origen.moneda }}</span></strong></div>
                         {% if origen.saldo_insoluto_rep %}
-                        <div><span>{% if origen.saldo_insoluto_estimado %}{% trans "Saldo pendiente estimado (REP sin XML)" %}{% else %}{% trans "Saldo insoluto REP" %}{% endif %}</span><strong>{{ origen.saldo_insoluto_rep|floatformat:2 }}<span class="conc-cur">{{ origen.moneda }}</span></strong></div>
+                        <div><span>{% if origen.saldo_insoluto_estimado %}{% trans "Saldo pendiente estimado (REP sin XML)" %}{% else %}{% trans "Saldo insoluto REP" %}{% endif %}</span><strong>{{ origen.saldo_insoluto_rep|monto }}<span class="conc-cur">{{ origen.moneda }}</span></strong></div>
                         {% endif %}
-                        <div><span>{% trans "Remanente operativo" %}</span><strong>{{ origen.monto|floatformat:2 }}<span class="conc-cur">{{ origen.moneda }}</span></strong></div>
+                        <div><span>{% trans "Remanente operativo" %}</span><strong>{{ origen.monto|monto }}<span class="conc-cur">{{ origen.moneda }}</span></strong></div>
                         {% if origen.rep_aplicado %}
                         <p class="conc-origin-review">
                           <strong>{% trans "Revisión requerida." %}</strong>
@@ -431,22 +496,22 @@
                   </div>
                 </div>
                 {% else %}
-                <span class="conc-amt">{{ v|floatformat:2 }}<span class="conc-cur">{{ m }}</span></span>
+                <span class="conc-amt">{{ v|monto }}<span class="conc-cur">{{ m }}</span></span>
                 {% endif %}
                 {% endwith %}
               {% empty %}<span class="conc-empty">—</span>{% endfor %}
             </td>
             <td class="num">
-              {% for m, v in f.detalle.anticipos_disponibles.items %}<span class="conc-amt">{{ v|floatformat:2 }}<span class="conc-cur">{{ m }}</span></span>{% empty %}<span class="conc-empty">—</span>{% endfor %}
+              {% for m, v in f.detalle.anticipos_disponibles.items %}<span class="conc-amt">{{ v|monto }}<span class="conc-cur">{{ m }}</span></span>{% empty %}<span class="conc-empty">—</span>{% endfor %}
             </td>
 
             <td class="num">
-              {% if f.pagos_mxn %}<span class="conc-amt">{{ f.pagos_mxn|floatformat:2 }}<span class="conc-cur">MXN</span></span>{% else %}<span class="conc-empty">—</span>{% endif %}
+              {% if f.pagos_mxn %}<span class="conc-amt">{{ f.pagos_mxn|monto }}<span class="conc-cur">MXN</span></span>{% else %}<span class="conc-empty">—</span>{% endif %}
             </td>
 
             <td class="num">
               {% for m, v in f.saldo_por_moneda.items %}
-                <span class="conc-saldo {% if v > 0 %}is-due{% elif v < 0 %}is-credit{% else %}is-zero{% endif %}">{{ v|floatformat:2 }}<span class="conc-cur">{{ m }}</span></span>
+                <span class="conc-saldo {% if v >= 0.005 %}is-due{% elif v <= -0.005 %}is-credit{% else %}is-zero{% endif %}">{{ v|monto }}<span class="conc-cur">{{ m }}</span></span>
               {% empty %}<span class="conc-empty">—</span>{% endfor %}
             </td>
 
@@ -482,7 +547,7 @@
                         <li class="conc-doc">
                           <a class="conc-doc-link" href="{% url 'admin:ventas_documentocfdi_change' d.id %}">
                             <span class="conc-doc-id">{{ d.folio|default:d.uuid|default:d.id|truncatechars:16 }}</span>
-                            <span class="conc-doc-amt">{{ d.monto|floatformat:2 }}<span class="conc-cur">{{ d.moneda }}</span></span>
+                            <span class="conc-doc-amt">{{ d.monto|monto }}<span class="conc-cur">{{ d.moneda }}</span></span>
                           </a>
                           <div class="conc-doc-meta">
                             {% if d.fecha %}<span>{{ d.fecha|date:"d/m/Y" }}</span>{% endif %}
@@ -507,6 +572,57 @@
               </span>
               {% else %}
               <span class="conc-zero">0</span>
+              {% endif %}
+            </td>
+
+            <td class="center sat">
+              {% if f.sat %}
+              <span class="conc-unlinked">
+                <button type="button" class="conc-badge conc-badge--sat"
+                        data-conc-trigger
+                        aria-haspopup="true"
+                        aria-expanded="false"
+                        aria-controls="sat-faltan-{{ f.cliente.id }}"
+                        aria-label="Ver {{ f.sat.total }} CFDI del SAT sin cargar de {{ f.cliente.nombre }}">
+                  <span>{{ f.sat.total }}</span>
+                  <i class="fas fa-chevron-down conc-badge-caret" aria-hidden="true"></i>
+                </button>
+
+                <div class="conc-pop" id="sat-faltan-{{ f.cliente.id }}"
+                     aria-label="CFDI del SAT sin cargar de {{ f.cliente.nombre }}" hidden>
+                  <div class="conc-pop-head">
+                    <span class="conc-pop-title">SAT sin cargar · {{ f.cliente.nombre }}</span>
+                    <span class="conc-pop-sub">
+                      {% for tipo, n in f.sat.por_tipo.items %}{% if not forloop.first %} · {% endif %}{{ n }} {% if tipo == 'I' %}ingreso{{ n|pluralize }}{% elif tipo == 'E' %}egreso{{ n|pluralize }}{% else %}REP{% endif %}{% endfor %}
+                    </span>
+                  </div>
+                  <div class="conc-pop-body">
+                    <p class="conc-sat-intro">Importe que falta en cada columna de la conciliación:</p>
+                    <ul class="conc-sat-montos">
+                      {% for grupo in f.sat.montos %}{% for moneda, monto in grupo.monedas.items %}
+                      <li>
+                        <span>{{ grupo.etiqueta }}</span>
+                        <span class="conc-doc-amt">{{ monto|monto }}<span class="conc-cur">{{ moneda }}</span></span>
+                      </li>
+                      {% endfor %}{% endfor %}
+                    </ul>
+                  </div>
+                  <div class="conc-pop-foot">
+                    <a class="conc-pop-all" href="{{ centro_sat_url }}?tab=explorar&amp;sistema=faltan&amp;tipo_descarga=emitidos&amp;cliente={{ f.cliente.id }}{% if fecha_inicio %}&amp;desde={{ fecha_inicio }}{% endif %}{% if fecha_fin %}&amp;hasta={{ fecha_fin }}{% endif %}">
+                      Ver y cargar en el Centro SAT <i class="fas fa-arrow-right" aria-hidden="true"></i>
+                    </a>
+                    {% if puede_cuadrar_sat %}
+                    <a class="conc-pop-all" href="{{ cuadre_sat_url }}?fecha_inicio={{ fecha_inicio }}{% if fecha_fin %}&amp;fecha_fin={{ fecha_fin }}{% endif %}&amp;cliente_id={{ f.cliente.id }}">
+                      Cuadrar este cliente <i class="fas fa-arrow-right" aria-hidden="true"></i>
+                    </a>
+                    {% endif %}
+                  </div>
+                </div>
+              </span>
+              {% elif brecha_sat.cobertura %}
+              <span class="conc-zero" title="Todo lo que el SAT tiene de este cliente en el periodo está cargado.">0</span>
+              {% else %}
+              <span class="conc-empty" title="Sin descargas del SAT para comparar.">—</span>
               {% endif %}
             </td>
           </tr>

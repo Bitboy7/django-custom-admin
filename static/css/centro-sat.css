@@ -380,6 +380,19 @@ html[data-theme="dark"] .csat-btn--primary:hover:not(:disabled) { background: #c
 html[data-theme="dark"] .csat-link-btn { color: var(--light-blue); }
 .csat-link-btn:hover { text-decoration-color: currentColor; }
 
+/* Filtro de cliente que llega desde la conciliación: visible y fácil de quitar. */
+.csat-chip-cliente {
+  display: inline-flex; align-items: center; gap: 0.4rem;
+  border: 1px solid var(--light-blue); border-radius: var(--radius-full);
+  background: transparent; color: var(--charcoal-blue);
+  padding: 0.2rem 0.6rem;
+  font: inherit; font-size: 0.75rem; font-weight: 600; cursor: pointer;
+}
+.csat-chip-cliente[hidden] { display: none; }
+.csat-chip-cliente:hover { background: rgba(88, 111, 124, 0.08); }
+.csat-chip-cliente:focus-visible { outline: 2px solid var(--charcoal-blue); outline-offset: 2px; }
+html[data-theme="dark"] .csat-chip-cliente { color: var(--light-blue); }
+
 /* ── Cola en vivo y línea de estaciones ───────────────────────── */
 .csat-worker {
   display: inline-flex; align-items: center; gap: 0.45rem;

@@ -27,6 +27,7 @@ import io
 import json
 import logging
 import os
+import re
 import zipfile
 from datetime import date, datetime, time
 from decimal import Decimal, InvalidOperation
@@ -39,7 +40,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from ..cfdi_parser import MAX_XML_BYTES, classify_subtipo, parse_cfdi
-from ..models import CFDIDescargadoSAT, PaqueteDescargaSAT, SolicitudDescargaSAT
+from ..models import CFDIDescargadoSAT, DocumentoCFDI, PaqueteDescargaSAT, SolicitudDescargaSAT
 
 logger = logging.getLogger(__name__)
 
@@ -341,7 +342,30 @@ def descargar_paquete(paquete: PaqueteDescargaSAT, cliente) -> PaqueteDescargaSA
         indexar_paquete(paquete, datos=datos)
     except Exception:  # el índice es una ayuda de búsqueda: nunca bloquea la descarga
         logger.exception('No se pudo indexar el paquete SAT %s', paquete.id_paquete)
+    else:
+        _completar_sistema(paquete)
     return paquete
+
+
+def _completar_sistema(paquete: PaqueteDescargaSAT) -> None:
+    """Con el XML recién llegado, completa documentos que ya están en el sistema.
+
+    Solo toca CFDI cuyo UUID ya existe en ``DocumentoCFDI``: adjunta el XML si
+    falta y completa el detalle por factura de los REP. Nunca crea documentos.
+    """
+    from .cuadre_sat_service import completar_desde_sat
+
+    uuids = list(
+        DocumentoCFDI.objects.filter(uuid__in=paquete.cfdis.values('uuid')).values_list('uuid', flat=True)
+    )
+    if not uuids:
+        return
+    try:
+        conteo = completar_desde_sat(uuids=uuids)
+        logger.info('Paquete SAT %s: %s XML adjuntados a documentos del sistema',
+                    paquete.id_paquete, conteo['adjuntados'])
+    except Exception:  # completar es una mejora: nunca bloquea la descarga
+        logger.exception('No se pudo completar el sistema con el paquete SAT %s', paquete.id_paquete)
 
 
 def sincronizar_pendientes(cliente=None) -> list[SolicitudDescargaSAT]:
@@ -463,14 +487,16 @@ def datos_indice_xml(nombre: str, contenido: bytes, tipo_descarga: str) -> dict 
         return None
     conceptos = [e for e in raiz.iter() if isinstance(e.tag, str) and etree.QName(e).localname == 'Concepto']
     relacionados = hijo('CfdiRelacionados')
-    subtipo = ''
+    subtipo, detalle = '', {}
     # Solo ingresos, egresos y pagos son documentos de venta; la nómina y los
     # traslados se muestran por su tipo del SAT.
     if _texto(raiz, 'TipoDeComprobante')[:1] in ('I', 'E', 'P'):
         try:
-            subtipo = classify_subtipo(parse_cfdi(contenido)) or ''
+            parsed = parse_cfdi(contenido)
+            subtipo = classify_subtipo(parsed) or ''
+            detalle = _detalle_indice(parsed)
         except Exception:  # CFDI que el parser de ventas no cubre
-            subtipo = ''
+            subtipo, detalle = '', {}
     descripciones = ' | '.join(' '.join(_texto(c, 'Descripcion').split()) for c in conceptos)
     claves = sorted({_texto(c, 'ClaveProdServ') for c in conceptos if _texto(c, 'ClaveProdServ')})
     return {
@@ -486,6 +512,8 @@ def datos_indice_xml(nombre: str, contenido: bytes, tipo_descarga: str) -> dict 
         'emisor_nombre': _texto(emisor, 'Nombre')[:254],
         'receptor_rfc': _texto(receptor, 'Rfc')[:13],
         'receptor_nombre': _texto(receptor, 'Nombre')[:254],
+        # Normalizado como Cliente.numero_registro_fiscal (solo A-Z y 0-9).
+        'receptor_id_trib': re.sub(r'[^A-Z0-9]', '', _texto(receptor, 'NumRegIdTrib').upper())[:40],
         'total': _decimal(_texto(raiz, 'Total')),
         'moneda': _texto(raiz, 'Moneda')[:3],
         'metodo_pago': _texto(raiz, 'MetodoPago')[:3],
@@ -493,7 +521,27 @@ def datos_indice_xml(nombre: str, contenido: bytes, tipo_descarga: str) -> dict 
         'conceptos': descripciones[:5000],
         'claves_prodserv': ' '.join(claves)[:500],
         'estatus': 'Vigente',
+        'detalle': detalle,
     }
+
+
+def _detalle_indice(parsed: dict) -> dict:
+    """Relacionados y pagos REP con el mismo formato que ``detalle_complemento``.
+
+    El total de un REP es 0: lo cobrado vive en el complemento de pagos, por
+    factura (DoctoRelacionado). Guardarlo permite cuadrar REP contra el SAT
+    sin volver a abrir los ZIP.
+    """
+    from .cfdi_import_service import _serializar_detalle_complemento
+
+    completo = _serializar_detalle_complemento(parsed)
+    detalle = {
+        'relacionados': completo.get('relacionados') or [],
+        'tipo_relacion': completo.get('tipo_relacion') or '',
+    }
+    if completo.get('pagos'):
+        detalle['pagos'] = completo['pagos']
+    return detalle
 
 
 def datos_indice_metadata(registro: dict, tipo_descarga: str) -> dict | None:

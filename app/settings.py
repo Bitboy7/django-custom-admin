@@ -602,6 +602,10 @@ SAT_HTTP_TIMEOUT    = int(os.getenv('SAT_HTTP_TIMEOUT', '60'))
 # Se apaga en pruebas; en producción el cron `sat_descarga sincronizar` es el respaldo.
 SAT_WORKER_AUTOSTART = os.getenv('SAT_WORKER_AUTOSTART', 'True').lower() in ('1', 'true', 'yes') and 'test' not in sys.argv and 'pytest' not in sys.modules
 SAT_VERIFICACION_SEGUNDOS = int(os.getenv('SAT_VERIFICACION_SEGUNDOS', '45'))
+# Cuadre de la conciliación contra el SAT: fecha de corte (inicio de la
+# temporada) y si la simulación/aplicación corre en un hilo (en pruebas, no).
+CUADRE_SAT_FECHA_CORTE = os.getenv('CUADRE_SAT_FECHA_CORTE', '2026-01-01')
+CUADRE_SAT_EN_HILO = 'test' not in sys.argv and 'pytest' not in sys.modules
 
 # Internationalization
 # https://docs.djangoproject.com/en/5.0/topics/i18n/

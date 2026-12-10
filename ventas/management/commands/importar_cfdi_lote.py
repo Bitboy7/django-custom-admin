@@ -39,18 +39,13 @@ from django.db import transaction
 
 from catalogo.models import Producto, Sucursal
 from gastos.models import Cuenta
-from ventas.cfdi_parser import classify_subtipo, parse_cfdi
+from ventas.cfdi_parser import parse_cfdi
 from ventas.models import Cliente, DocumentoCFDI, TerminoCredito
 from ventas.services.cfdi_import_service import importar_cfdi
+from ventas.services.cuadre_importacion_service import ORDEN_SUBTIPO, aplicar_ajustes
 
 CENTAVO = Decimal('0.01')
 ESTADOS_REP_APLICADO = ('pagos_por_documento', 'uuid_coincidente')
-ORDEN_SUBTIPO = {
-    'remanente_anticipo': 0,
-    'venta_nacional': 1, 'venta_exportacion': 1, 'ingreso_servicio': 1, 'ingreso_mixto': 1,
-    'nota_cargo': 2, 'nota_credito': 2,
-    'recibo_pago': 3,
-}
 
 
 class LoteInvalido(Exception):
@@ -173,37 +168,9 @@ class Command(BaseCommand):
         lote.sort(key=lambda c: (c['fecha'], ORDEN_SUBTIPO.get(c['subtipo'], 9), c['timbrado'], c['folio']))
         return lote
 
-    @staticmethod
-    def _uuids(valor):
-        return [u.strip().upper() for u in (valor or '').replace(';', ' ').replace(',', ' ').split() if u.strip()]
-
     def _aplicar_ajustes(self, fila, parsed):
         """Aplica las columnas de ajuste del índice; devuelve (parsed, subtipo, error)."""
-        subtipo_xml = classify_subtipo(parsed)
-        subtipo = (fila.get('subtipo') or '').strip()
-        relacionados = self._uuids(fila.get('relacionados'))
-        anticipos = self._uuids(fila.get('anticipos'))
-        nota = (fila.get('nota_ajuste') or '').strip()
-        if not (subtipo or relacionados or anticipos):
-            return parsed, subtipo_xml, None
-        if not nota:
-            return parsed, subtipo_xml, 'los ajustes manuales requieren nota_ajuste.'
-        if subtipo and subtipo not in ORDEN_SUBTIPO:
-            return parsed, subtipo_xml, f'subtipo {subtipo} no válido.'
-        ajuste = {'nota': nota}
-        parsed = dict(parsed)
-        if subtipo:
-            ajuste['subtipo_xml'] = subtipo_xml
-        if relacionados:
-            ajuste['relacionados_xml'] = [str(u) for u in (parsed.get('relacionados_cfdi')
-                                                         or parsed.get('relacionados') or [])]
-            parsed['relacionados_cfdi'] = relacionados
-            parsed['relacionados'] = relacionados
-        if anticipos:
-            ajuste['anticipos'] = anticipos
-            parsed['anticipos_relacionados'] = anticipos
-        parsed['ajuste_manual'] = ajuste
-        return parsed, subtipo or subtipo_xml, None
+        return aplicar_ajustes(fila, parsed)
 
     # ── Ejecución ────────────────────────────────────────────────────────
     def _ejecutar(self, lote, *, guardar_archivos, confirmar=False):

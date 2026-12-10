@@ -326,3 +326,13 @@ def get_item(dictionary, key):
     if isinstance(dictionary, dict):
         return dictionary.get(key)
     return None
+
+
+@register.filter
+def monto(value):
+    """Importe como se usa en México (1,234.50), sin depender del idioma activo."""
+    try:
+        numero = round(float(value), 2)
+    except (TypeError, ValueError):
+        return value
+    return f'{numero + 0.0:,.2f}'  # + 0.0 evita mostrar "-0.00"

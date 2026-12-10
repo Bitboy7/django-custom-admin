@@ -2066,6 +2066,10 @@ class CFDIDescargadoSAT(models.Model):
     emisor_nombre = models.CharField(max_length=254, blank=True)
     receptor_rfc = models.CharField(max_length=13, blank=True)
     receptor_nombre = models.CharField(max_length=254, blank=True)
+    receptor_id_trib = models.CharField(
+        max_length=40, blank=True,
+        help_text='NumRegIdTrib del receptor: identifica al cliente extranjero (RFC XEXX010101000).',
+    )
     total = models.DecimalField(max_digits=16, decimal_places=2, default=0)
     moneda = models.CharField(max_length=3, blank=True)
     metodo_pago = models.CharField(max_length=3, blank=True)
@@ -2074,6 +2078,14 @@ class CFDIDescargadoSAT(models.Model):
     claves_prodserv = models.CharField(max_length=500, blank=True)
     estatus = models.CharField(max_length=10, default='Vigente')
     fecha_cancelacion = models.DateTimeField(null=True, blank=True)
+    detalle = models.JSONField(
+        default=dict, blank=True,
+        help_text=(
+            'CFDI relacionados y, en los REP, lo pagado por factura (ImpPagado, '
+            'saldo insoluto, moneda y FechaPago), con el formato de '
+            'DocumentoCFDI.detalle_complemento.'
+        ),
+    )
 
     class Meta:
         verbose_name = 'CFDI descargado del SAT'
@@ -2095,3 +2107,58 @@ class CFDIDescargadoSAT(models.Model):
     @property
     def contraparte_rfc(self):
         return self.receptor_rfc if self.tipo_descarga == SolicitudDescargaSAT.Tipo.EMITIDOS else self.emisor_rfc
+
+
+class EjecucionCuadreSAT(models.Model):
+    """Una corrida del cuadre automático de la conciliación contra el SAT.
+
+    Primero se **simula** (todo dentro de una transacción que se revierte) y,
+    si el resultado convence, se **aplica** con los mismos parámetros. Queda
+    como bitácora: qué se importó, qué quedó en revisión y por qué.
+    """
+
+    class Modo(models.TextChoices):
+        SIMULAR = 'simular', 'Simulación'
+        APLICAR = 'aplicar', 'Aplicación'
+
+    class Estado(models.TextChoices):
+        PENDIENTE = 'pendiente', 'En cola'
+        EN_PROCESO = 'en_proceso', 'En proceso'
+        TERMINADA = 'terminada', 'Terminada'
+        ERROR = 'error', 'Error'
+
+    modo = models.CharField(max_length=8, choices=Modo.choices, default=Modo.SIMULAR)
+    estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.PENDIENTE)
+    fecha_inicio = models.DateField(null=True, blank=True)
+    fecha_fin = models.DateField(null=True, blank=True)
+    parametros = models.JSONField(
+        default=dict, blank=True,
+        help_text='Clientes, valores por cliente (sucursal, cuentas, producto) y ajustes por UUID.',
+    )
+    resultado = models.JSONField(default=dict, blank=True)
+    total = models.PositiveIntegerField(default=0)
+    procesados = models.PositiveIntegerField(default=0)
+    mensaje = models.TextField(blank=True)
+    origen = models.ForeignKey(
+        'self', on_delete=models.SET_NULL, null=True, blank=True, related_name='aplicaciones',
+        help_text='Simulación de la que salió esta aplicación.',
+    )
+    creado_por = models.ForeignKey(
+        'auth.User', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='cuadres_sat',
+    )
+    creado_en = models.DateTimeField(auto_now_add=True)
+    actualizado_en = models.DateTimeField(auto_now=True)
+    terminado_en = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = 'Cuadre contra el SAT'
+        verbose_name_plural = 'Cuadres contra el SAT'
+        ordering = ['-creado_en']
+
+    def __str__(self):
+        return f'{self.get_modo_display()} #{self.pk}'
+
+    @property
+    def en_curso(self):
+        return self.estado in (self.Estado.PENDIENTE, self.Estado.EN_PROCESO)

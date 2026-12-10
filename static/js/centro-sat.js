@@ -436,6 +436,9 @@
     pedir(URL_.explorar + '?' + p.toString()).then(function (r) {
       if (id !== peticion) return;
       tabla.innerHTML = r.html;
+      var chip = $('[data-r-cliente]');
+      chip.hidden = !filtros.cliente.value;
+      $('[data-r-cliente-nombre]').textContent = 'Cliente: ' + (r.cliente || 'no encontrado');
       $('[data-r-total]').textContent = numero(r.total) + (r.total === 1 ? ' CFDI' : ' CFDI');
       $('[data-r-montos]').innerHTML = Object.keys(r.totales || {}).map(function (m) {
         return '<span><b>$' + esc(r.totales[m]) + '</b> ' + esc(m) + '</span>';
@@ -469,12 +472,18 @@
 
   function limpiar() {
     filtros.reset();
+    // Un hidden no vuelve a vacío con reset() si se le asignó valor por JS.
+    filtros.cliente.value = '';
     filtros.orden.value = '-fecha';
     filtros.pagina.value = 1;
     explorar();
   }
   raiz.addEventListener('click', function (e) {
     if (e.target.closest('[data-limpiar]')) { limpiar(); return; }
+    if (e.target.closest('[data-r-cliente]')) {
+      filtros.cliente.value = '';
+      filtros.pagina.value = 1; explorar(); return;
+    }
     if (e.target.closest('[data-reintentar]')) { explorar(); return; }
     if (e.target.closest('[data-r-faltan]')) {
       filtros.querySelector('[name=sistema][value=faltan]').checked = true;
@@ -685,6 +694,17 @@
   btnTodos.addEventListener('click', function () { revisar69('contrapartes', btnTodos); });
 
   // ── arranque ────────────────────────────────────────────────────────
+  // Enlaces desde otras pantallas (p. ej. la conciliación) llegan con filtros
+  // en la URL: ?tab=explorar&sistema=faltan&cliente=3&desde=…&hasta=…
+  (function filtrosDesdeUrl() {
+    var p = new URLSearchParams(window.location.search);
+    ['q', 'cliente', 'desde', 'hasta', 'tipo_descarga', 'subtipo', 'moneda'].forEach(function (k) {
+      var campo = filtros.elements[k];
+      if (p.get(k) && campo && !(campo instanceof RadioNodeList)) campo.value = p.get(k);
+    });
+    var sistema = filtros.querySelector('[name=sistema][value="' + (p.get('sistema') || '').replace(/[^a-z]/g, '') + '"]');
+    if (p.get('sistema') && sistema) sistema.checked = true;
+  })();
   abrir(raiz.dataset.tab || 'descargar');
   window.addEventListener('load', function () { moverTinta($('[data-tab-btn][aria-selected="true"]')); });
 })();
