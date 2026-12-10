@@ -1927,7 +1927,24 @@ class SolicitudDescargaSAT(models.Model):
         EMITIDOS = 'emitidos', 'Emitidos (ventas, notas, anticipos, REP)'
         RECIBIDOS = 'recibidos', 'Recibidos (compras y gastos)'
 
+    class TipoSolicitud(models.TextChoices):
+        CFDI = 'CFDI', 'CFDI (XML)'
+        METADATA = 'Metadata', 'Metadatos (sin XML, incluye cancelados)'
+
+    class TipoComprobante(models.TextChoices):
+        INGRESO = 'I', 'Ingreso (facturas)'
+        EGRESO = 'E', 'Egreso (notas de crédito)'
+        PAGO = 'P', 'Pago (REP)'
+        NOMINA = 'N', 'Nómina'
+        TRASLADO = 'T', 'Traslado'
+
+    class EstadoComprobante(models.TextChoices):
+        VIGENTE = 'Vigente', 'Solo vigentes'
+        CANCELADO = 'Cancelado', 'Solo cancelados'
+        TODOS = 'Todos', 'Vigentes y cancelados'
+
     class Estado(models.TextChoices):
+        ENVIANDO = 'enviando', 'Enviando al SAT'
         ACEPTADA = 'aceptada', 'Aceptada por el SAT'
         EN_PROCESO = 'en_proceso', 'En proceso'
         TERMINADA = 'terminada', 'Terminada'
@@ -1938,6 +1955,7 @@ class SolicitudDescargaSAT(models.Model):
         VENCIDA = 'vencida', 'Vencida'
 
     ESTADOS_ABIERTOS = (Estado.ACEPTADA, Estado.EN_PROCESO, Estado.TERMINADA)
+    ESTADOS_EN_CURSO = (Estado.ENVIANDO,) + ESTADOS_ABIERTOS
 
     tipo = models.CharField(max_length=10, choices=Tipo.choices, default=Tipo.EMITIDOS)
     fecha_inicio = models.DateField()
@@ -1947,8 +1965,25 @@ class SolicitudDescargaSAT(models.Model):
         max_length=13, blank=True,
         help_text='Opcional: solo CFDI con este RFC (receptor en emitidos, emisor en recibidos).',
     )
+    tipo_solicitud = models.CharField(
+        max_length=10, choices=TipoSolicitud.choices, default=TipoSolicitud.CFDI,
+    )
+    tipo_comprobante = models.CharField(
+        max_length=1, choices=TipoComprobante.choices, blank=True,
+        help_text='Opcional: solo este tipo de comprobante.',
+    )
+    estado_comprobante = models.CharField(
+        max_length=10, choices=EstadoComprobante.choices, default=EstadoComprobante.VIGENTE,
+    )
+    complemento = models.CharField(
+        max_length=40, blank=True, help_text='Opcional: solo CFDI con este complemento (p. ej. pagos20).',
+    )
+    uuid_buscado = models.CharField(
+        max_length=36, blank=True, help_text='Descarga de un solo CFDI por su folio fiscal.',
+    )
     id_solicitud = models.CharField(max_length=64, unique=True, null=True, blank=True)
     estado = models.CharField(max_length=12, choices=Estado.choices, default=Estado.ACEPTADA)
+    cfdis_indexados = models.PositiveIntegerField(default=0)
     codigo_estatus = models.CharField(max_length=10, blank=True)
     mensaje = models.TextField(blank=True)
     numero_cfdis = models.PositiveIntegerField(default=0)
@@ -1961,6 +1996,8 @@ class SolicitudDescargaSAT(models.Model):
     actualizado_en = models.DateTimeField(auto_now=True)
 
     def __str__(self):
+        if self.uuid_buscado:
+            return f'UUID {self.uuid_buscado[:8]}…'
         return (
             f'{self.get_tipo_display().split(" (")[0]} '
             f'{self.fecha_inicio:%d/%m/%Y}–{self.fecha_fin:%d/%m/%Y}'
@@ -1970,9 +2007,17 @@ class SolicitudDescargaSAT(models.Model):
     def abierta(self):
         return self.estado in self.ESTADOS_ABIERTOS
 
+    @property
+    def en_curso(self):
+        return self.estado in self.ESTADOS_EN_CURSO
+
+    @property
+    def es_metadata(self):
+        return self.tipo_solicitud == self.TipoSolicitud.METADATA
+
     class Meta:
         verbose_name = 'Descarga SAT'
-        verbose_name_plural = 'Descargas SAT'
+        verbose_name_plural = 'Centro SAT'
         ordering = ['-creado_en']
         indexes = [models.Index(fields=['estado', 'tipo'])]
 
@@ -1999,3 +2044,54 @@ class PaqueteDescargaSAT(models.Model):
         verbose_name = 'Paquete SAT'
         verbose_name_plural = 'Paquetes SAT'
         ordering = ['id']
+
+
+class CFDIDescargadoSAT(models.Model):
+    """Índice de los CFDI que trajo la Descarga Masiva, para buscarlos sin abrir los ZIP.
+
+    Un mismo UUID puede llegar en varias solicitudes; se conserva una sola fila
+    apuntando al paquete más reciente. Los de metadatos no tienen XML.
+    """
+
+    paquete = models.ForeignKey(PaqueteDescargaSAT, on_delete=models.CASCADE, related_name='cfdis')
+    uuid = models.CharField(max_length=36, unique=True)
+    archivo = models.CharField(max_length=120, blank=True, help_text='Nombre del XML dentro del ZIP.')
+    tipo_descarga = models.CharField(max_length=10, choices=SolicitudDescargaSAT.Tipo.choices)
+    tipo_comprobante = models.CharField(max_length=1, blank=True)
+    subtipo = models.CharField(max_length=24, blank=True)
+    fecha_emision = models.DateTimeField(null=True, blank=True)
+    serie = models.CharField(max_length=25, blank=True)
+    folio = models.CharField(max_length=40, blank=True)
+    emisor_rfc = models.CharField(max_length=13, blank=True)
+    emisor_nombre = models.CharField(max_length=254, blank=True)
+    receptor_rfc = models.CharField(max_length=13, blank=True)
+    receptor_nombre = models.CharField(max_length=254, blank=True)
+    total = models.DecimalField(max_digits=16, decimal_places=2, default=0)
+    moneda = models.CharField(max_length=3, blank=True)
+    metodo_pago = models.CharField(max_length=3, blank=True)
+    tipo_relacion = models.CharField(max_length=2, blank=True)
+    conceptos = models.TextField(blank=True, help_text='Descripciones de los conceptos.')
+    claves_prodserv = models.CharField(max_length=500, blank=True)
+    estatus = models.CharField(max_length=10, default='Vigente')
+    fecha_cancelacion = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = 'CFDI descargado del SAT'
+        verbose_name_plural = 'CFDI descargados del SAT'
+        ordering = ['-fecha_emision']
+        indexes = [
+            models.Index(fields=['tipo_descarga', 'fecha_emision']),
+            models.Index(fields=['receptor_rfc']),
+            models.Index(fields=['emisor_rfc']),
+        ]
+
+    def __str__(self):
+        return f'{self.serie}{self.folio or self.uuid[:8]}'
+
+    @property
+    def contraparte_nombre(self):
+        return self.receptor_nombre if self.tipo_descarga == SolicitudDescargaSAT.Tipo.EMITIDOS else self.emisor_nombre
+
+    @property
+    def contraparte_rfc(self):
+        return self.receptor_rfc if self.tipo_descarga == SolicitudDescargaSAT.Tipo.EMITIDOS else self.emisor_rfc

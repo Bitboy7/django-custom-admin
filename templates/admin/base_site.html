@@ -158,6 +158,12 @@
 <script src="https://unpkg.com/htmx.org@1.9.12"></script>
 <script src="{% static 'js/htmx-toast.js' %}"></script>
 <script src="{% static 'js/theme-toggle.js' %}"></script>
+{% if not is_popup and request.user.is_staff and perms.ventas.view_solicituddescargasat and '/admin/' in request.path %}
+<link rel="stylesheet" href="{% static 'css/sat-tray.css' %}">
+<script src="{% static 'js/sat-tray.js' %}" defer
+        data-url-estado="{% url 'admin:ventas_solicituddescargasat_centro_estado' %}"
+        data-url-centro="{% url 'admin:ventas_solicituddescargasat_centro' %}"></script>
+{% endif %}
 <script>
 (function () {
   var AV       = "{{ user_avatar_url|escapejs }}";

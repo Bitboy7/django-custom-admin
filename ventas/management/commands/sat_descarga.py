@@ -4,9 +4,11 @@ Ejemplos:
     python manage.py sat_descarga solicitar --desde 2026-03-01 --hasta 2026-07-31
     python manage.py sat_descarga solicitar --ayer --tipo recibidos
     python manage.py sat_descarga sincronizar
+    python manage.py sat_descarga indexar
 
 ``sincronizar`` verifica las solicitudes abiertas y descarga los paquetes listos;
-los XML se importan después desde el admin (Descargas SAT → Revisar e importar).
+los XML se importan después desde el Centro SAT. ``indexar`` reconstruye el índice
+de búsqueda de los paquetes ya descargados (útil tras actualizar el sistema).
 """
 from datetime import date, timedelta
 
@@ -32,11 +34,14 @@ class Command(BaseCommand):
         solicitar.add_argument('--rfc', default='', help='Solo CFDI con este RFC de contraparte.')
 
         sub.add_parser('sincronizar', help='Verifica solicitudes abiertas y descarga paquetes.')
+        sub.add_parser('indexar', help='Indexa para el Centro SAT los paquetes ya descargados.')
 
     def handle(self, *args, **options):
         try:
             if options['accion'] == 'solicitar':
                 self._solicitar(options)
+            elif options['accion'] == 'indexar':
+                self._indexar()
             else:
                 self._sincronizar()
         except sat.ConfiguracionSATError as exc:
@@ -62,6 +67,20 @@ class Command(BaseCommand):
             tipo=options['tipo'], fecha_inicio=desde, fecha_fin=hasta, rfc_contraparte=options['rfc'],
         ))
         self.stdout.write(f'Solicitud #{solicitud.pk}: {solicitud.get_estado_display()}. {solicitud.mensaje}'.strip())
+
+    def _indexar(self):
+        from ventas.models import PaqueteDescargaSAT
+
+        total = 0
+        for paquete in PaqueteDescargaSAT.objects.exclude(archivo='').select_related('solicitud'):
+            try:
+                n = sat.indexar_paquete(paquete)
+            except (sat.DescargaSATError, OSError) as exc:
+                self.stderr.write(f'Paquete {paquete.id_paquete}: {exc}')
+                continue
+            total += n
+            self.stdout.write(f'Paquete {paquete.id_paquete}: {n} CFDI indexados.')
+        self.stdout.write(self.style.SUCCESS(f'Listo: {total} CFDI indexados.'))
 
     def _sincronizar(self):
         solicitudes = sat.sincronizar_pendientes()

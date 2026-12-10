@@ -1,0 +1,430 @@
+{% extends "admin/base_site.html" %}
+{% load static gastos_tags %}
+
+{% block title %}Centro SAT | {{ site_title }}{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">Inicio</a>
+  &rsaquo; <a href="{% url 'admin:app_list' app_label='ventas' %}">Ventas</a>
+  &rsaquo; Centro SAT
+</div>
+{% endblock %}
+
+{% block extrahead %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'css/centro-sat.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="csat" id="csat"
+     data-tab="{{ tab }}"
+     data-url-estado="{{ urls.estado }}"
+     data-url-solicitar="{{ urls.solicitar }}"
+     data-url-explorar="{{ urls.explorar }}"
+     data-url-exportar="{{ urls.exportar }}"
+     data-url-importar="{{ urls.importar }}"
+     data-url-validar="{{ urls.validar }}"
+     data-url-lista69b="{{ urls.lista69b }}"
+     data-puede-solicitar="{{ puede_solicitar|yesno:'1,0' }}">
+  {% csrf_token %}
+
+  <section class="csat-card csat-head" aria-labelledby="csat-title">
+    <div class="csat-head-ico" aria-hidden="true"><i class="fas fa-landmark"></i></div>
+    <div class="csat-head-text">
+      <h1 class="csat-title" id="csat-title">Centro SAT</h1>
+      <p class="csat-sub">Pide tus CFDI al SAT, encuéntralos por cliente o producto y revisa su estado. Las descargas siguen en segundo plano aunque cambies de pantalla.</p>
+    </div>
+    <div class="csat-head-status">
+      {% if firma.ok %}
+        <span class="csat-chip csat-chip--ok" title="La e.firma de la empresa está configurada y abre correctamente.">
+          <i class="fas fa-signature" aria-hidden="true"></i>
+          e.firma lista <span class="csat-mono">{{ firma.rfc }}</span>
+        </span>
+      {% else %}
+        <span class="csat-chip csat-chip--warn" role="status">
+          <i class="fas fa-triangle-exclamation" aria-hidden="true"></i>
+          {{ firma.mensaje }}
+        </span>
+      {% endif %}
+      <button type="button" class="csat-chip csat-chip--live" data-go-tab="descargar" data-live-chip
+              {% if not solicitudes_en_curso %}hidden{% endif %}>
+        <span class="csat-pulse" aria-hidden="true"></span>
+        <span data-live-count>{{ solicitudes_en_curso }}</span>&nbsp;<span data-live-label>{% if solicitudes_en_curso == 1 %}descarga en curso{% else %}descargas en curso{% endif %}</span>
+      </button>
+    </div>
+  </section>
+
+  <nav class="csat-tabs" role="tablist" aria-label="Servicios del SAT">
+    <button type="button" role="tab" class="csat-tab" id="tab-descargar" aria-controls="panel-descargar" data-tab-btn="descargar">
+      <i class="fas fa-cloud-arrow-down" aria-hidden="true"></i> Descargar
+    </button>
+    <button type="button" role="tab" class="csat-tab" id="tab-explorar" aria-controls="panel-explorar" data-tab-btn="explorar">
+      <i class="fas fa-magnifying-glass" aria-hidden="true"></i> Explorar CFDI
+      <span class="csat-tab-count" data-count-indexados title="CFDI descargados del SAT y guardados en el sistema">{{ total_indexados|us_currency:0 }}</span>
+    </button>
+    <button type="button" role="tab" class="csat-tab" id="tab-validar" aria-controls="panel-validar" data-tab-btn="validar">
+      <i class="fas fa-circle-check" aria-hidden="true"></i> Validar estado
+    </button>
+    <button type="button" role="tab" class="csat-tab" id="tab-lista69b" aria-controls="panel-lista69b" data-tab-btn="lista69b">
+      <i class="fas fa-user-shield" aria-hidden="true"></i> Lista 69-B
+    </button>
+    <span class="csat-tabs-ink" aria-hidden="true"></span>
+  </nav>
+
+  {# ═════════════ DESCARGAR ═════════════ #}
+  <section class="csat-panel" role="tabpanel" id="panel-descargar" aria-labelledby="tab-descargar" data-panel="descargar">
+    <div class="csat-grid">
+
+      <form class="csat-card csat-form" id="csat-form" novalidate>
+        <div class="csat-progress" aria-hidden="true"></div>
+        <header class="csat-card-head">
+          <h2 class="csat-h2">Nueva solicitud</h2>
+          <p class="csat-help">El SAT entrega lo que pidas en un paquete; no tienes que esperar en esta página.</p>
+        </header>
+
+        <div class="csat-field">
+          <span class="csat-label" id="lbl-tipo">¿Qué CFDI?</span>
+          <div class="csat-seg" role="radiogroup" aria-labelledby="lbl-tipo">
+            <label class="csat-seg-opt"><input type="radio" name="tipo" value="emitidos" checked>
+              <span><strong>Emitidos</strong><small>Ventas, notas, anticipos y REP</small></span></label>
+            <label class="csat-seg-opt"><input type="radio" name="tipo" value="recibidos">
+              <span><strong>Recibidos</strong><small>Compras y gastos</small></span></label>
+          </div>
+        </div>
+
+        <div class="csat-field">
+          <span class="csat-label" id="lbl-formato">¿Qué necesitas?</span>
+          <div class="csat-seg" role="radiogroup" aria-labelledby="lbl-formato">
+            <label class="csat-seg-opt"><input type="radio" name="tipo_solicitud" value="CFDI" checked>
+              <span><strong>XML completos</strong><small>Para importar al sistema</small></span></label>
+            <label class="csat-seg-opt"><input type="radio" name="tipo_solicitud" value="Metadata">
+              <span><strong>Solo metadatos</strong><small>Lista rápida, incluye cancelados</small></span></label>
+          </div>
+        </div>
+
+        <div class="csat-field">
+          <span class="csat-label" id="lbl-modo">Buscar</span>
+          <div class="csat-switch" role="radiogroup" aria-labelledby="lbl-modo">
+            <label><input type="radio" name="modo" value="periodo" checked><span>Por periodo</span></label>
+            <label><input type="radio" name="modo" value="uuid"><span>Un CFDI por folio fiscal</span></label>
+          </div>
+        </div>
+
+        <div data-modo="periodo">
+          <div class="csat-field">
+            <span class="csat-label" id="lbl-periodo">Periodo</span>
+            <div class="csat-atajos" role="group" aria-labelledby="lbl-periodo">
+              {% for etiqueta, inicio, fin in atajos %}
+                <button type="button" class="csat-atajo" data-desde="{{ inicio|date:'Y-m-d' }}" data-hasta="{{ fin|date:'Y-m-d' }}">{{ etiqueta }}</button>
+              {% endfor %}
+            </div>
+            <div class="csat-fechas">
+              <label class="csat-input-wrap">
+                <span class="csat-mini">Desde</span>
+                <input type="date" name="fecha_inicio" max="{{ hoy }}" required>
+              </label>
+              <span class="csat-fechas-sep" aria-hidden="true">→</span>
+              <label class="csat-input-wrap">
+                <span class="csat-mini">Hasta</span>
+                <input type="date" name="fecha_fin" max="{{ hoy }}" required>
+              </label>
+            </div>
+            <p class="csat-error" data-error="fecha_inicio" hidden></p>
+            <p class="csat-error" data-error="fecha_fin" hidden></p>
+          </div>
+
+          <div class="csat-field">
+            <label class="csat-label" for="csat-contraparte" data-label-contraparte>Cliente (receptor)</label>
+            <input type="text" id="csat-contraparte" name="contraparte" list="csat-contrapartes" autocomplete="off"
+                   placeholder="Todos, o escribe nombre o RFC">
+            <input type="hidden" name="rfc_contraparte">
+            <datalist id="csat-contrapartes">
+              {% for c in contrapartes %}<option value="{{ c.nombre }} · {{ c.rfc }}" data-origen="{{ c.origen }}"></option>{% endfor %}
+            </datalist>
+            <p class="csat-hint" data-hint-generico hidden>
+              <i class="fas fa-circle-info" aria-hidden="true"></i>
+              Los clientes extranjeros comparten el RFC genérico <span class="csat-mono">XEXX010101000</span>: el SAT traerá a todos. Después filtra por nombre en <em>Explorar CFDI</em>.
+            </p>
+            <p class="csat-error" data-error="rfc_contraparte" hidden></p>
+          </div>
+
+          <div class="csat-row">
+            <label class="csat-field">
+              <span class="csat-label">Tipo de comprobante</span>
+              <select name="tipo_comprobante">
+                <option value="">Todos</option>
+                {% for valor, etiqueta in tipos_comprobante %}<option value="{{ valor }}">{{ etiqueta }}</option>{% endfor %}
+              </select>
+            </label>
+            <label class="csat-field">
+              <span class="csat-label">Complemento</span>
+              <select name="complemento">
+                {% for valor, etiqueta in complementos %}<option value="{{ valor }}">{{ etiqueta }}</option>{% endfor %}
+              </select>
+            </label>
+          </div>
+
+          <label class="csat-field" data-solo-metadata hidden>
+            <span class="csat-label">Estado en el SAT</span>
+            <select name="estado_comprobante">
+              {% for valor, etiqueta in estados_comprobante %}<option value="{{ valor }}" {% if valor == 'Todos' %}selected{% endif %}>{{ etiqueta }}</option>{% endfor %}
+            </select>
+            <span class="csat-hint">Los cancelados se pueden consultar, pero nunca se importan al sistema.</span>
+          </label>
+        </div>
+
+        <div data-modo="uuid" hidden>
+          <label class="csat-field">
+            <span class="csat-label">Folio fiscal (UUID)</span>
+            <input type="text" name="uuid_buscado" class="csat-mono" maxlength="36" spellcheck="false" autocomplete="off"
+                   placeholder="6DCB98DF-CA13-4C60-A84D-5FD125777846">
+          </label>
+          <p class="csat-error" data-error="uuid_buscado" hidden></p>
+        </div>
+
+        <p class="csat-resumen" data-resumen aria-live="polite"></p>
+        <p class="csat-error csat-error--block" data-error="__all__" hidden></p>
+
+        <div class="csat-actions">
+          <button type="submit" class="csat-btn csat-btn--primary" data-submit {% if not puede_solicitar or not firma.ok %}disabled{% endif %}>
+            <span class="csat-btn-spin" aria-hidden="true"></span>
+            <i class="fas fa-paper-plane" aria-hidden="true"></i>
+            <span data-submit-label>Solicitar</span>
+          </button>
+          {% if not puede_solicitar %}<span class="csat-hint">Tu usuario puede consultar, pero no pedir descargas.</span>{% endif %}
+        </div>
+      </form>
+
+      <section class="csat-card csat-cola" aria-labelledby="csat-cola-title">
+        <header class="csat-card-head csat-card-head--row">
+          <div>
+            <h2 class="csat-h2" id="csat-cola-title">Cola en vivo</h2>
+            <p class="csat-help" data-cola-sub>Se actualiza sola mientras haya descargas en curso.</p>
+          </div>
+          <span class="csat-worker" data-worker hidden>
+            <span class="csat-pulse" aria-hidden="true"></span> Trabajando en segundo plano
+          </span>
+        </header>
+        <ol class="csat-cola-list" data-cola aria-live="polite" aria-busy="true">
+          {% for _ in "123" %}
+          <li class="csat-sol csat-sol--skeleton" aria-hidden="true">
+            <span class="csat-skel csat-skel--title"></span>
+            <span class="csat-skel csat-skel--line"></span>
+          </li>
+          {% endfor %}
+        </ol>
+        <footer class="csat-cola-foot">
+          <i class="fas fa-clock" aria-hidden="true"></i>
+          El SAT suele tardar de 2 minutos a un par de horas. Si cierras el navegador, la descarga continúa y verás un aviso en cualquier pantalla del sistema.
+        </footer>
+      </section>
+    </div>
+  </section>
+
+  {# ═════════════ EXPLORAR ═════════════ #}
+  <section class="csat-panel" role="tabpanel" id="panel-explorar" aria-labelledby="tab-explorar" data-panel="explorar" hidden>
+    <div class="csat-card">
+      <div class="csat-progress" data-explorar-progress aria-hidden="true"></div>
+      <form class="csat-filtros" id="csat-filtros" role="search" aria-label="Filtrar CFDI descargados">
+        <label class="csat-field csat-field--grow">
+          <span class="csat-label">Cliente, proveedor, RFC, folio o UUID</span>
+          <span class="csat-search">
+            <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
+            <input type="search" name="q" placeholder="Ej. Panorama, XEXX010101000, B2028" autocomplete="off">
+          </span>
+        </label>
+        <label class="csat-field csat-field--grow">
+          <span class="csat-label">Producto o concepto</span>
+          <span class="csat-search">
+            <i class="fas fa-seedling" aria-hidden="true"></i>
+            <input type="search" name="producto" placeholder="Ej. mango ataulfo, flete, 50304502" autocomplete="off">
+          </span>
+        </label>
+        <label class="csat-field">
+          <span class="csat-label">Documento</span>
+          <select name="subtipo">
+            <option value="">Todos</option>
+            <optgroup label="Ventas">
+              {% for valor, etiqueta in subtipos.items %}<option value="{{ valor }}">{{ etiqueta }}</option>{% endfor %}
+            </optgroup>
+            <optgroup label="Por tipo del SAT">
+              {% for valor, etiqueta in tipos_comprobante %}<option value="{{ valor }}">{{ etiqueta }}</option>{% endfor %}
+            </optgroup>
+          </select>
+        </label>
+        <div class="csat-field">
+          <span class="csat-label" id="lbl-sistema">En el sistema</span>
+          <div class="csat-switch" role="radiogroup" aria-labelledby="lbl-sistema">
+            <label><input type="radio" name="sistema" value="" checked><span>Todos</span></label>
+            <label><input type="radio" name="sistema" value="faltan"><span>Faltan</span></label>
+            <label><input type="radio" name="sistema" value="cargados"><span>Ya cargados</span></label>
+          </div>
+        </div>
+
+        <details class="csat-mas" data-mas>
+          <summary><i class="fas fa-sliders" aria-hidden="true"></i> Más filtros <span class="csat-mas-count" data-mas-count hidden></span></summary>
+          <div class="csat-mas-grid">
+            <label class="csat-field"><span class="csat-label">Emitidos o recibidos</span>
+              <select name="tipo_descarga"><option value="">Ambos</option><option value="emitidos">Emitidos</option><option value="recibidos">Recibidos</option></select></label>
+            <label class="csat-field"><span class="csat-label">Estatus SAT</span>
+              <select name="estatus"><option value="">Todos</option><option value="Vigente">Vigentes</option><option value="Cancelado">Cancelados</option></select></label>
+            <label class="csat-field"><span class="csat-label">Moneda</span>
+              <select name="moneda"><option value="">Todas</option><option value="MXN">MXN</option><option value="USD">USD</option></select></label>
+            <label class="csat-field"><span class="csat-label">Monto mínimo</span>
+              <input type="number" name="monto_min" min="0" step="0.01" inputmode="decimal" placeholder="0.00"></label>
+            <label class="csat-field"><span class="csat-label">Monto máximo</span>
+              <input type="number" name="monto_max" min="0" step="0.01" inputmode="decimal" placeholder="Sin límite"></label>
+            <label class="csat-field"><span class="csat-label">Emitidos desde</span>
+              <input type="date" name="desde"></label>
+            <label class="csat-field"><span class="csat-label">Hasta</span>
+              <input type="date" name="hasta"></label>
+            <label class="csat-field"><span class="csat-label">Solicitud</span>
+              <select name="solicitud"><option value="">Todas</option>
+                {% for pk, etiqueta in solicitudes_explorables %}<option value="{{ pk }}">{{ etiqueta }}</option>{% endfor %}
+              </select></label>
+          </div>
+        </details>
+        <input type="hidden" name="orden" value="-fecha">
+        <input type="hidden" name="pagina" value="1">
+      </form>
+
+      <div class="csat-resumen-bar" data-explorar-resumen aria-live="polite">
+        <span data-r-total>—</span>
+        <span class="csat-resumen-montos" data-r-montos></span>
+        <button type="button" class="csat-link-btn" data-r-faltan hidden></button>
+        <span class="csat-resumen-spacer"></span>
+        <button type="button" class="csat-link-btn" data-limpiar><i class="fas fa-eraser" aria-hidden="true"></i> Limpiar filtros</button>
+        <a class="csat-btn csat-btn--ghost csat-btn--sm" data-exportar="csv" href="#"><i class="fas fa-file-csv" aria-hidden="true"></i> CSV</a>
+        <a class="csat-btn csat-btn--ghost csat-btn--sm" data-exportar="zip" href="#"><i class="fas fa-file-zipper" aria-hidden="true"></i> ZIP de XML</a>
+      </div>
+
+      <div class="csat-bulk" data-bulk hidden role="region" aria-label="Acciones sobre la selección">
+        <span><strong data-bulk-n>0</strong> seleccionados</span>
+        <button type="button" class="csat-btn csat-btn--primary csat-btn--sm" data-bulk-importar>
+          <span class="csat-btn-spin" aria-hidden="true"></span>
+          <i class="fas fa-file-import" aria-hidden="true"></i> Revisar e importar
+        </button>
+        <button type="button" class="csat-btn csat-btn--ghost csat-btn--sm" data-bulk-zip><i class="fas fa-file-zipper" aria-hidden="true"></i> Descargar XML</button>
+        <button type="button" class="csat-link-btn" data-bulk-limpiar>Quitar selección</button>
+      </div>
+
+      <div class="csat-tabla" data-explorar-tabla aria-busy="false">
+        {% if not total_indexados %}
+          <div class="csat-empty">
+            <i class="fas fa-inbox" aria-hidden="true"></i>
+            <p><strong>Aún no hay CFDI descargados.</strong></p>
+            <p>Pide una descarga en la pestaña <button type="button" class="csat-link-btn" data-go-tab="descargar">Descargar</button>; cuando el SAT la entregue aparecerá aquí.</p>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </section>
+
+  {# ═════════════ VALIDAR ═════════════ #}
+  <section class="csat-panel" role="tabpanel" id="panel-validar" aria-labelledby="tab-validar" data-panel="validar" hidden>
+    <div class="csat-grid csat-grid--even">
+      <form class="csat-card csat-form" id="csat-validar" novalidate>
+        <div class="csat-progress" aria-hidden="true"></div>
+        <header class="csat-card-head">
+          <h2 class="csat-h2">¿Sigue vigente este CFDI?</h2>
+          <p class="csat-help">Consulta el servicio público del SAT. Si el CFDI ya está descargado o en el sistema, solo necesitas el folio fiscal.</p>
+        </header>
+        <label class="csat-field">
+          <span class="csat-label">Folio fiscal (UUID)</span>
+          <input type="text" name="uuid" class="csat-mono" maxlength="36" spellcheck="false" autocomplete="off" required
+                 placeholder="6DCB98DF-CA13-4C60-A84D-5FD125777846">
+        </label>
+        <p class="csat-error" data-error="uuid" hidden></p>
+        <details class="csat-mas" data-validar-extra>
+          <summary><i class="fas fa-keyboard" aria-hidden="true"></i> Capturar datos del CFDI</summary>
+          <div class="csat-row csat-row--3">
+            <label class="csat-field"><span class="csat-label">RFC emisor</span>
+              <input type="text" name="rfc_emisor" class="csat-mono" maxlength="13" autocomplete="off"></label>
+            <label class="csat-field"><span class="csat-label">RFC receptor</span>
+              <input type="text" name="rfc_receptor" class="csat-mono" maxlength="13" autocomplete="off"></label>
+            <label class="csat-field"><span class="csat-label">Total</span>
+              <input type="text" name="total" inputmode="decimal" autocomplete="off" placeholder="0.00"></label>
+          </div>
+          <p class="csat-error" data-error="rfc_emisor" hidden></p>
+          <p class="csat-error" data-error="rfc_receptor" hidden></p>
+          <p class="csat-error" data-error="total" hidden></p>
+        </details>
+        <p class="csat-error csat-error--block" data-error="__all__" hidden></p>
+        <div class="csat-actions">
+          <button type="submit" class="csat-btn csat-btn--primary" data-submit>
+            <span class="csat-btn-spin" aria-hidden="true"></span>
+            <i class="fas fa-shield-halved" aria-hidden="true"></i>
+            <span data-submit-label>Consultar en el SAT</span>
+          </button>
+        </div>
+      </form>
+
+      <section class="csat-card csat-resultado" aria-labelledby="csat-validar-res-title">
+        <header class="csat-card-head">
+          <h2 class="csat-h2" id="csat-validar-res-title">Resultado</h2>
+        </header>
+        <div data-validar-resultado aria-live="polite">
+          <div class="csat-empty csat-empty--quiet">
+            <i class="fas fa-file-shield" aria-hidden="true"></i>
+            <p>Aquí verás si el CFDI está vigente o cancelado, si se puede cancelar y si el emisor está en la lista de EFOS.</p>
+          </div>
+        </div>
+        <ul class="csat-historial" data-validar-historial aria-label="Consultas recientes"></ul>
+      </section>
+    </div>
+  </section>
+
+  {# ═════════════ LISTA 69-B ═════════════ #}
+  <section class="csat-panel" role="tabpanel" id="panel-lista69b" aria-labelledby="tab-lista69b" data-panel="lista69b" hidden>
+    <div class="csat-grid csat-grid--even">
+      <form class="csat-card csat-form" id="csat-69b" novalidate>
+        <div class="csat-progress" aria-hidden="true"></div>
+        <header class="csat-card-head">
+          <h2 class="csat-h2">Lista 69-B del SAT</h2>
+          <p class="csat-help">Contribuyentes que el SAT presume o confirma que emiten comprobantes de operaciones simuladas (EFOS). Deducir un CFDI de un proveedor <em>definitivo</em> no es válido.</p>
+        </header>
+        <label class="csat-field">
+          <span class="csat-label">RFC a revisar</span>
+          <textarea name="rfcs" rows="5" class="csat-mono" spellcheck="false" placeholder="Uno por línea o separados por coma"></textarea>
+        </label>
+        <p class="csat-error" data-error="rfcs" hidden></p>
+        <p class="csat-error csat-error--block" data-error="__all__" hidden></p>
+        <div class="csat-actions csat-actions--wrap">
+          <button type="submit" class="csat-btn csat-btn--primary" data-submit name="alcance" value="lista">
+            <span class="csat-btn-spin" aria-hidden="true"></span>
+            <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
+            <span data-submit-label>Revisar RFC</span>
+          </button>
+          <button type="button" class="csat-btn csat-btn--ghost" data-69b-todos>
+            <span class="csat-btn-spin" aria-hidden="true"></span>
+            <i class="fas fa-users" aria-hidden="true"></i>
+            Revisar mis {{ contrapartes|length }} clientes y proveedores
+          </button>
+        </div>
+        <p class="csat-hint">La primera consulta del día descarga la lista completa del SAT (unos segundos); después la respuesta es inmediata.</p>
+      </form>
+
+      <section class="csat-card csat-resultado" aria-labelledby="csat-69b-res-title">
+        <header class="csat-card-head">
+          <h2 class="csat-h2" id="csat-69b-res-title">Resultado</h2>
+          <p class="csat-help" data-69b-fecha></p>
+        </header>
+        <div data-69b-resultado aria-live="polite">
+          <div class="csat-empty csat-empty--quiet">
+            <i class="fas fa-user-shield" aria-hidden="true"></i>
+            <p>Revisa a tus proveedores antes de deducir sus facturas y a tus clientes antes de emitirles.</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  <div class="csat-toasts" data-toasts aria-live="polite" aria-atomic="false"></div>
+</div>
+{% endblock %}
+
+{% block extrajs %}
+{{ block.super }}
+<script src="{% static 'js/centro-sat.js' %}" defer></script>
+{% endblock %}

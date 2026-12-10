@@ -18,6 +18,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 from import_export.formats.base_formats import *
 from dotenv import load_dotenv
 import os
+import sys
 from django.core.exceptions import ImproperlyConfigured
 from django.templatetags.static import static
 from django.urls import reverse_lazy
@@ -207,6 +208,7 @@ JAZZMIN_SETTINGS = {
         "ventas.PagoVenta",
         "ventas.Anticipo",
         "ventas.DocumentoCFDI",
+        "ventas.SolicitudDescargaSAT",
         "ventas.EstadoCuentaCliente",
         "ventas.MercadoDestino",
         "ventas.ObligacionFiscal",
@@ -375,6 +377,7 @@ JAZZMIN_SETTINGS = {
         "ventas.ObligacionFiscal": "fas fa-balance-scale",
         "ventas.Agente": "fas fa-user-tie",
         "ventas.TerminoCredito": "fas fa-handshake",
+        "ventas.SolicitudDescargaSAT": "fas fa-landmark",
         # CATÁLOGO (datos de referencia)
         "catalogo": "fas fa-layer-group",
         "catalogo.Sucursal": "fas fa-store-alt",
@@ -595,6 +598,10 @@ SAT_EFIRMA_CER_PATH = os.getenv('SAT_EFIRMA_CER_PATH', '')
 SAT_EFIRMA_KEY_PATH = os.getenv('SAT_EFIRMA_KEY_PATH', '')
 SAT_EFIRMA_PASSWORD = os.getenv('SAT_EFIRMA_PASSWORD', '')
 SAT_HTTP_TIMEOUT    = int(os.getenv('SAT_HTTP_TIMEOUT', '60'))
+# Hilo en segundo plano que envía, verifica y descarga solicitudes del SAT.
+# Se apaga en pruebas; en producción el cron `sat_descarga sincronizar` es el respaldo.
+SAT_WORKER_AUTOSTART = os.getenv('SAT_WORKER_AUTOSTART', 'True').lower() in ('1', 'true', 'yes') and 'test' not in sys.argv and 'pytest' not in sys.modules
+SAT_VERIFICACION_SEGUNDOS = int(os.getenv('SAT_VERIFICACION_SEGUNDOS', '45'))
 
 # Internationalization
 # https://docs.djangoproject.com/en/5.0/topics/i18n/

@@ -1408,19 +1408,26 @@ class VentasAdmin(ModelAdmin):
         # Un paquete de la Descarga Masiva del SAT entra por GET (?paquete_sat=<id>)
         # y sigue el mismo flujo de revisión que un ZIP subido a mano.
         paquete_sat = request.GET.get('paquete_sat') if request.method == 'GET' else None
-        if paquete_sat or (request.method == 'POST' and request.POST.get('_step') == 'upload'):
+        seleccion_sat = request.GET.get('sat_seleccion') if request.method == 'GET' else None
+        if paquete_sat or seleccion_sat or (request.method == 'POST' and request.POST.get('_step') == 'upload'):
             import os
             import tempfile
             import uuid as uuid_mod
 
             errores_upload = []
             extraidos = None
-            if paquete_sat:
+            if paquete_sat or seleccion_sat:
                 from .services import sat_descarga_service
                 if not request.user.has_perm('ventas.view_solicituddescargasat'):
                     raise PermissionDenied
                 try:
-                    extraidos = sat_descarga_service.archivos_de_paquete(int(paquete_sat))
+                    if seleccion_sat:
+                        from .centro_sat_views import archivos_de_seleccion
+                        extraidos = archivos_de_seleccion(seleccion_sat, request)
+                    else:
+                        extraidos = sat_descarga_service.archivos_de_paquete(int(paquete_sat))
+                    if not extraidos:
+                        errores_upload.append('La selección no tiene XML para importar.')
                 except (ValueError, sat_descarga_service.DescargaSATError) as exc:
                     errores_upload.append(str(exc) if not isinstance(exc, ValueError) else 'Paquete inválido.')
             else:
@@ -4121,6 +4128,7 @@ class DocumentoCFDIAdmin(ModelAdmin):
 from django import forms as dj_forms
 from .models import PaqueteDescargaSAT, SolicitudDescargaSAT
 from .services import sat_descarga_service
+from .centro_sat_views import CentroSATMixin
 
 
 class SolicitudDescargaSATForm(dj_forms.ModelForm):
@@ -4174,7 +4182,7 @@ class PaqueteDescargaSATInline(admin.TabularInline):
 
 
 @admin.register(SolicitudDescargaSAT)
-class SolicitudDescargaSATAdmin(admin.ModelAdmin):
+class SolicitudDescargaSATAdmin(CentroSATMixin, admin.ModelAdmin):
     form = SolicitudDescargaSATForm
     list_display = ('__str__', 'estado', 'numero_cfdis', 'total_paquetes', 'ultima_verificacion', 'creado_por')
     list_filter = ('tipo', 'estado')

@@ -240,7 +240,7 @@ class ImportacionDesdePaqueteTests(_MediaTemporal):
 
     def test_admin_lista_y_formulario(self):
         self._solicitud_aceptada()
-        self.assertEqual(self.client.get(reverse('admin:ventas_solicituddescargasat_changelist')).status_code, 200)
+        self.assertEqual(self.client.get(reverse('admin:ventas_solicituddescargasat_changelist')).status_code, 302)
         self.assertEqual(self.client.get(reverse('admin:ventas_solicituddescargasat_add')).status_code, 200)
 
 
