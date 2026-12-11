@@ -468,7 +468,10 @@ class ClienteAdmin(CuadreSATMixin, ImportExportModelAdmin, ModelAdmin):
         from .services.conciliacion_service import (
             conciliacion_global,
             filtrar_filas_conciliacion,
+            fila_tiene_movimiento,
             monedas_disponibles_conciliacion,
+            ordenar_filas_conciliacion,
+            totales_conciliacion,
         )
         from .services.cuadre_sat_service import brecha_sat as brecha_sat_conciliacion
 
@@ -549,6 +552,34 @@ class ClienteAdmin(CuadreSATMixin, ImportExportModelAdmin, ModelAdmin):
             estado_saldo=selected_estado_saldo,
             incidencia=selected_incidencia,
         )
+        # Los clientes sin movimiento estorban: se ocultan salvo que se pida verlos
+        # o que el usuario haya elegido clientes concretos.
+        mostrar_vacios = request.GET.get('vacios') == '1'
+        ocultos = 0
+        if not mostrar_vacios and not selected_cliente_ids:
+            con_movimiento = [f for f in filas if fila_tiene_movimiento(f)]
+            ocultos = len(filas) - len(con_movimiento)
+            filas = con_movimiento
+        orden_raw = request.GET.get('orden', '')
+        filas = ordenar_filas_conciliacion(filas, orden_raw, selected_moneda)
+        totales = totales_conciliacion(filas)
+        # Cada encabezado ordenable apunta al orden siguiente conservando los filtros.
+        base_query = request.GET.copy()
+        base_query.pop('orden', None)
+        orden_columna = orden_raw.lstrip('-')
+        orden_urls = {}
+        orden_aria = {}
+        for columna in ('cliente', 'facturado', 'saldo', 'sat'):
+            if orden_columna == columna:
+                natural_desc = columna != 'cliente'
+                desc = natural_desc != orden_raw.startswith('-')
+                orden_aria[columna] = 'descending' if desc else 'ascending'
+            else:
+                orden_aria[columna] = 'none'
+            siguiente = f'-{columna}' if orden_raw == columna else columna
+            consulta = base_query.copy()
+            consulta['orden'] = siguiente
+            orden_urls[columna] = '?' + consulta.urlencode()
         filtros_activos = any((
             inicio_raw,
             fin_raw,
@@ -557,6 +588,8 @@ class ClienteAdmin(CuadreSATMixin, ImportExportModelAdmin, ModelAdmin):
             selected_moneda,
             selected_estado_saldo,
             selected_incidencia,
+            mostrar_vacios,
+            orden_raw,
         ))
         clientes = Cliente.objects.filter(activo=True).order_by('nombre')
         sucursales = Sucursal.objects.all().order_by('nombre')
@@ -577,8 +610,17 @@ class ClienteAdmin(CuadreSATMixin, ImportExportModelAdmin, ModelAdmin):
             filtros_texto.append(('Estado del saldo', dict(estado_saldo_choices)[selected_estado_saldo]))
         if selected_incidencia:
             filtros_texto.append(('Incidencias', dict(incidencia_choices)[selected_incidencia]))
+        if not mostrar_vacios and ocultos:
+            filtros_texto.append(('Clientes sin movimiento', f'{ocultos} ocultos'))
         return dict(
             filas=filas,
+            totales=totales,
+            ocultos=ocultos,
+            mostrar_vacios=mostrar_vacios,
+            orden=orden_raw,
+            orden_columna=orden_columna,
+            orden_urls=orden_urls,
+            orden_aria=orden_aria,
             filtros_texto=filtros_texto,
             export_query=request.GET.urlencode(),
             fecha_inicio=inicio_raw,

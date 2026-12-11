@@ -86,6 +86,7 @@
     </div>
 
     <form class="conc-filters" method="get">
+      {% if orden %}<input type="hidden" name="orden" value="{{ orden }}">{% endif %}
       <div class="conc-filter conc-multi" data-conc-multi>
         <span id="conc-multi-label">Clientes</span>
         <button type="button" class="conc-filter-select conc-multi-trigger"
@@ -165,6 +166,10 @@
           <option value="{{ value }}" {% if value == selected_incidencia %}selected{% endif %}>{{ label }}</option>
           {% endfor %}
         </select>
+      </label>
+      <label class="conc-filter-check">
+        <input type="checkbox" name="vacios" value="1" {% if mostrar_vacios %}checked{% endif %}>
+        <span>Mostrar clientes sin movimiento</span>
       </label>
       <button type="submit" class="conc-filter-btn">Filtrar</button>
       {% if filtros_activos %}
@@ -253,17 +258,17 @@
       <table class="conc-table">
         <thead>
           <tr>
-            <th class="cliente">Cliente</th>
-            <th class="num">Facturado</th>
+            <th class="cliente" aria-sort="{{ orden_aria.cliente }}"><a class="conc-sort" href="{{ orden_urls.cliente }}">Cliente<i class="fas conc-sort-ico" aria-hidden="true"></i></a></th>
+            <th class="num" aria-sort="{{ orden_aria.facturado }}"><a class="conc-sort" href="{{ orden_urls.facturado }}">Facturado<i class="fas conc-sort-ico" aria-hidden="true"></i></a></th>
             <th class="num">+&nbsp;Notas cargo</th>
             <th class="num">−&nbsp;Notas crédito</th>
             <th class="num">−&nbsp;Pagos (REP)</th>
             <th class="num" title="Ventas de contado y pagos operativos que no están respaldados por un REP. Pulsa un importe para ver el origen.">−&nbsp;Contado / sin REP</th>
             <th class="num">−&nbsp;Anticipos</th>
             <th class="num" title="Total cobrado en el sistema (pagos registrados + ventas de contado) convertido a pesos con su tipo de cambio. Dato operativo, no fiscal: no proviene del CFDI y no cuadra con «Pagos (REP)» por diseño.">Cobrado en pesos</th>
-            <th class="num">Saldo conciliado</th>
+            <th class="num" title="De mayor a menor deuda. Sin filtrar por moneda se suman los importes tal cual." aria-sort="{{ orden_aria.saldo }}"><a class="conc-sort" href="{{ orden_urls.saldo }}">Saldo conciliado<i class="fas conc-sort-ico" aria-hidden="true"></i></a></th>
             <th class="center">Sin vincular</th>
-            <th class="center sat" title="CFDI emitidos vigentes que el SAT tiene y el sistema no, en el periodo filtrado.">SAT sin cargar</th>
+            <th class="center sat" title="CFDI emitidos vigentes que el SAT tiene y el sistema no, en el periodo filtrado." aria-sort="{{ orden_aria.sat }}"><a class="conc-sort" href="{{ orden_urls.sat }}">SAT sin cargar<i class="fas conc-sort-ico" aria-hidden="true"></i></a></th>
           </tr>
         </thead>
         <tbody>
@@ -628,14 +633,38 @@
           </tr>
           {% endfor %}
         </tbody>
+        <tfoot>
+          <tr>
+            <th class="cliente" scope="row">
+              Total
+              <span class="cliente-amt">{{ totales.clientes }} cliente{{ totales.clientes|pluralize }}</span>
+            </th>
+            <td class="num">{% for m, v in totales.facturado.items %}<span class="conc-amt">{{ v|monto }}<span class="conc-cur">{{ m }}</span></span>{% empty %}<span class="conc-empty">—</span>{% endfor %}</td>
+            <td class="num">{% for m, v in totales.notas_cargo.items %}<span class="conc-amt">{{ v|monto }}<span class="conc-cur">{{ m }}</span></span>{% empty %}<span class="conc-empty">—</span>{% endfor %}</td>
+            <td class="num">{% for m, v in totales.notas_credito.items %}<span class="conc-amt">{{ v|monto }}<span class="conc-cur">{{ m }}</span></span>{% empty %}<span class="conc-empty">—</span>{% endfor %}</td>
+            <td class="num">{% for m, v in totales.recibos_pago.items %}<span class="conc-amt">{{ v|monto }}<span class="conc-cur">{{ m }}</span></span>{% empty %}<span class="conc-empty">—</span>{% endfor %}</td>
+            <td class="num">{% for m, v in totales.cobros_contado.items %}<span class="conc-amt">{{ v|monto }}<span class="conc-cur">{{ m }}</span></span>{% empty %}<span class="conc-empty">—</span>{% endfor %}</td>
+            <td class="num">{% for m, v in totales.anticipos_disponibles.items %}<span class="conc-amt">{{ v|monto }}<span class="conc-cur">{{ m }}</span></span>{% empty %}<span class="conc-empty">—</span>{% endfor %}</td>
+            <td class="num">{% if totales.pagos_mxn %}<span class="conc-amt">{{ totales.pagos_mxn|monto }}<span class="conc-cur">MXN</span></span>{% else %}<span class="conc-empty">—</span>{% endif %}</td>
+            <td class="num">{% for m, v in totales.saldo.items %}<span class="conc-saldo {% if v >= 0.005 %}is-due{% elif v <= -0.005 %}is-credit{% else %}is-zero{% endif %}">{{ v|monto }}<span class="conc-cur">{{ m }}</span></span>{% empty %}<span class="conc-empty">—</span>{% endfor %}</td>
+            <td class="center">{{ totales.sin_vincular }}</td>
+            <td class="center sat">{{ totales.sat }}</td>
+          </tr>
+        </tfoot>
       </table>
     </div>
+    {% if ocultos %}
+    <p class="conc-ocultos">
+      {{ ocultos }} cliente{{ ocultos|pluralize }} sin movimiento oculto{{ ocultos|pluralize }}.
+      <a href="?{{ export_query }}{% if export_query %}&amp;{% endif %}vacios=1">Mostrar</a>
+    </p>
+    {% endif %}
     {% else %}
     <div class="conc-empty-state">
       <i class="fas fa-inbox" aria-hidden="true"></i>
       {% if filtros_activos %}
       <strong>No hay clientes para estos filtros</strong>
-      <span>Prueba cambiar la moneda, el estado del saldo o las incidencias.</span>
+      <span>Prueba cambiar la moneda, el estado del saldo o las incidencias{% if ocultos %}, o <a href="?{{ export_query }}{% if export_query %}&amp;{% endif %}vacios=1">muestra los {{ ocultos }} clientes sin movimiento</a>{% endif %}.</span>
       {% else %}
       <strong>No hay clientes activos</strong>
       <span>Activa un cliente para comenzar a conciliar sus CFDI.</span>

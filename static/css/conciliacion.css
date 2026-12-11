@@ -1065,3 +1065,53 @@ html[data-theme="dark"] .conciliacion-page select.conc-filter-select {
   background-color: var(--surface-card) !important;
   color: var(--text-primary) !important;
 }
+
+/* ── Encabezados ordenables ────────────────────────────────────── */
+.conc-sort {
+  display: inline-flex; align-items: center; gap: 0.35rem;
+  color: inherit; text-decoration: none;
+}
+.conc-sort:hover { text-decoration: underline; text-underline-offset: 3px; }
+.conc-sort:focus-visible { outline: 2px solid var(--light-blue); outline-offset: 3px; border-radius: 2px; }
+.conc-sort-ico { font-size: 0.6rem; opacity: 0.45; }
+.conc-sort-ico::before { content: "\f0dc"; } /* sort */
+th[aria-sort="ascending"] .conc-sort-ico::before { content: "\f0de"; }
+th[aria-sort="descending"] .conc-sort-ico::before { content: "\f0dd"; }
+th[aria-sort="ascending"] .conc-sort-ico,
+th[aria-sort="descending"] .conc-sort-ico { opacity: 1; color: var(--light-blue); }
+
+/* ── Fila de totales: fija al pie de la tabla ──────────────────── */
+.conc-table tfoot th,
+.conc-table tfoot td {
+  position: sticky; bottom: 0; z-index: 3;
+  padding: var(--space-3);
+  background: var(--brand-navy);
+  color: var(--text-on-dark);
+  border-top: 2px solid var(--light-blue);
+  font-weight: 700;
+  vertical-align: top;
+}
+.conc-table tfoot th.cliente { z-index: 4; text-align: left; }
+.conc-table tfoot td.sat { z-index: 4; }
+.conc-table tfoot .cliente-amt { display: block; font-size: var(--font-size-xs); font-weight: 500; color: var(--text-on-dark-muted); }
+.conc-table tfoot .conc-amt,
+.conc-table tfoot .conc-saldo { color: inherit; }
+.conc-table tfoot .conc-saldo.is-due { color: #ffb4ae; }
+.conc-table tfoot .conc-saldo.is-credit { color: #9fd8b3; }
+.conc-table tfoot .conc-saldo.is-zero { color: var(--text-on-dark-muted); }
+.conc-table tfoot .conc-empty { color: var(--text-on-dark-muted); }
+
+/* ── Casilla de clientes sin movimiento ────────────────────────── */
+.conc-filter-check {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  min-height: 40px; margin: 0;
+  font-size: var(--font-size-sm); color: var(--text-secondary);
+  cursor: pointer;
+}
+.conc-filter-check input { width: 16px; height: 16px; accent-color: var(--action-primary); }
+.conc-ocultos {
+  margin: 0; padding: var(--space-2) var(--space-5);
+  border-top: 1px solid var(--border-default);
+  font-size: var(--font-size-xs); color: var(--text-muted);
+}
+.conc-ocultos a, .conc-empty-state a { font-weight: 700; color: var(--action-primary); }

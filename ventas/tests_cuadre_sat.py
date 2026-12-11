@@ -8,6 +8,7 @@ from datetime import date
 from io import StringIO
 
 from django.core.management import call_command
+from django.test import SimpleTestCase
 from djmoney.money import Money
 
 from catalogo.models import Pais
@@ -206,3 +207,46 @@ class PantallasTests(_Datos, _AdminBase):
         self.assertEqual((r['total'], r['cliente']), (1, 'Panorama'))
         self.assertEqual(total(cliente=self.emsega.pk)['total'], 1)
         self.assertEqual(total(cliente=999999)['total'], 0)
+
+
+class OrdenTotalesConciliacionTests(SimpleTestCase):
+    """Totales, clientes sin movimiento y orden de la tabla de conciliación."""
+
+    def setUp(self):
+        from types import SimpleNamespace as NS
+        self.NS = NS
+
+    def _fila(self, nombre, saldo, facturado, sat=0, docs=1):
+        return {
+            'cliente': self.NS(nombre=nombre), 'saldo_por_moneda': {'MXN': saldo},
+            'detalle': {'facturado': {'MXN': facturado}}, 'total_documentos': docs,
+            'pagos_mxn': 0, 'documentos_sin_venta': 0, 'sat': {'total': sat} if sat else None,
+        }
+
+    def test_orden_por_saldo_y_sentido_inverso(self):
+        from ventas.services.conciliacion_service import ordenar_filas_conciliacion as ordenar
+        filas = [self._fila('b', 100, 5), self._fila('A', 900, 1), self._fila('d', -50, 7)]
+        nombres = lambda orden: [f['cliente'].nombre for f in ordenar(filas, orden)]
+        self.assertEqual(nombres('saldo'), ['A', 'b', 'd'])
+        self.assertEqual(nombres('-saldo'), ['d', 'b', 'A'])
+        self.assertEqual(nombres(''), ['A', 'b', 'd'])
+        self.assertEqual(nombres('inventado'), ['A', 'b', 'd'])
+        self.assertEqual(nombres('facturado'), ['d', 'b', 'A'])
+
+    def test_orden_por_faltantes_sat(self):
+        from ventas.services.conciliacion_service import ordenar_filas_conciliacion as ordenar
+        filas = [self._fila('a', 0, 1, sat=2), self._fila('b', 0, 1, sat=9), self._fila('c', 0, 1)]
+        self.assertEqual([f['cliente'].nombre for f in ordenar(filas, 'sat')], ['b', 'a', 'c'])
+
+    def test_cliente_sin_movimiento(self):
+        from ventas.services.conciliacion_service import fila_tiene_movimiento as mov
+        self.assertFalse(mov(self._fila('c', 0, 0, docs=0)))
+        self.assertTrue(mov(self._fila('c', 0, 0, sat=1, docs=0)))
+        self.assertTrue(mov(self._fila('c', 10, 0, docs=0)))
+
+    def test_totales_suman_por_moneda(self):
+        from ventas.services.conciliacion_service import totales_conciliacion as totales
+        t = totales([self._fila('a', 100.5, 10, sat=2), self._fila('b', -20.25, 5, sat=3)])
+        self.assertEqual(t['facturado'], {'MXN': 15.0})
+        self.assertEqual(t['saldo'], {'MXN': 80.25})
+        self.assertEqual((t['sat'], t['clientes']), (5, 2))

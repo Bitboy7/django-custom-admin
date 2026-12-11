@@ -1072,3 +1072,104 @@ def filtrar_filas_conciliacion(
 
         resultado.append(fila)
     return resultado
+
+
+# ── Totales, clientes sin movimiento y orden de la tabla ─────────────────────
+
+COLUMNAS_IMPORTES = (
+    'facturado', 'notas_cargo', 'notas_credito', 'recibos_pago',
+    'cobros_contado', 'anticipos_disponibles',
+)
+# Columnas por las que se puede ordenar y su sentido natural: el nombre de
+# menor a mayor; los importes y faltantes, de mayor a menor.
+ORDENES_CONCILIACION = {
+    'cliente': False,
+    'facturado': True,
+    'saldo': True,
+    'sat': True,
+}
+
+
+def _numero(valor):
+    try:
+        return float(valor)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def fila_tiene_movimiento(fila):
+    """Un cliente "sin movimiento" no tiene CFDI, importes, saldo ni faltantes del SAT."""
+    if fila.get('total_documentos') or fila.get('documentos_sin_venta'):
+        return True
+    if (fila.get('sat') or {}).get('total') or _numero(fila.get('pagos_mxn')):
+        return True
+    if any(abs(_numero(v)) >= 0.005 for v in fila.get('saldo_por_moneda', {}).values()):
+        return True
+    detalle = fila.get('detalle', {})
+    return any(
+        abs(_numero(v)) >= 0.005
+        for columna in COLUMNAS_IMPORTES
+        for v in (detalle.get(columna) or {}).values()
+    )
+
+
+def _importe_de_orden(fila, columna, moneda):
+    if columna == 'sat':
+        return _numero((fila.get('sat') or {}).get('total'))
+    if columna == 'saldo':
+        valores = fila.get('saldo_por_moneda', {})
+    else:
+        valores = (fila.get('detalle', {}).get(columna) or {})
+    if moneda:
+        return _numero(valores.get(moneda))
+    # Sin moneda elegida se suman los importes tal cual; para comparar
+    # clientes con varias monedas conviene filtrar por una.
+    return sum(_numero(v) for v in valores.values())
+
+
+def ordenar_filas_conciliacion(filas, orden='', moneda=''):
+    """Ordena por ``cliente``, ``facturado``, ``saldo`` o ``sat``.
+
+    Un guion al inicio invierte el sentido natural. Un valor desconocido deja
+    el orden alfabético por cliente.
+    """
+    invertido = orden.startswith('-')
+    columna = orden.lstrip('-')
+    if columna not in ORDENES_CONCILIACION:
+        columna, invertido = 'cliente', False
+    descendente = ORDENES_CONCILIACION[columna] != invertido
+    if columna == 'cliente':
+        return sorted(filas, key=lambda f: f['cliente'].nombre.casefold(), reverse=descendente)
+    # Empates por nombre, siempre de la A a la Z.
+    base = sorted(filas, key=lambda f: f['cliente'].nombre.casefold())
+    return sorted(base, key=lambda f: _importe_de_orden(f, columna, moneda), reverse=descendente)
+
+
+def totales_conciliacion(filas):
+    """Suma cada columna de la tabla, por moneda, sobre las filas mostradas."""
+    por_columna = {columna: defaultdict(float) for columna in COLUMNAS_IMPORTES}
+    saldo = defaultdict(float)
+    pagos_mxn = sin_vincular = sat = 0.0
+    for fila in filas:
+        detalle = fila.get('detalle', {})
+        for columna in COLUMNAS_IMPORTES:
+            for moneda, valor in (detalle.get(columna) or {}).items():
+                por_columna[columna][moneda] += _numero(valor)
+        for moneda, valor in fila.get('saldo_por_moneda', {}).items():
+            saldo[moneda] += _numero(valor)
+        pagos_mxn += _numero(fila.get('pagos_mxn'))
+        sin_vincular += _numero(fila.get('documentos_sin_venta'))
+        sat += _numero((fila.get('sat') or {}).get('total'))
+
+    def _limpio(d):
+        return {m: round(v, 2) for m, v in sorted(d.items()) if abs(v) >= 0.005}
+
+    resultado = {columna: _limpio(valores) for columna, valores in por_columna.items()}
+    resultado.update(
+        saldo=_limpio(saldo),
+        pagos_mxn=round(pagos_mxn, 2),
+        sin_vincular=int(sin_vincular),
+        sat=int(sat),
+        clientes=len(filas),
+    )
+    return resultado
