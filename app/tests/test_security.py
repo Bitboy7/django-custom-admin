@@ -45,7 +45,7 @@ class AuthEnforcementTests(BaseSecurityTest):
     Verifica que todos los endpoints protegidos redirijan a login
     cuando el usuario no está autenticado.
 
-    Hallazgos relacionados: C-01 (ventas sin @login_required).
+    Hallazgos relacionados: C-01 (corregido).
     """
 
     def _assert_requires_login(self, url, method='get', data=None):
@@ -117,56 +117,67 @@ class AuthEnforcementTests(BaseSecurityTest):
 
 
 # ---------------------------------------------------------------------------
-# A01 — Línea base: Módulo ventas actualmente sin @login_required
-# (HALLAZGO CRÍTICO C-01 del informe de seguridad)
+# A01 — Módulo ventas: hallazgo C-01 corregido (login obligatorio)
 # ---------------------------------------------------------------------------
 
-class VentasAuthBaselineTests(BaseSecurityTest):
-    """
-    Documenta el estado actual de las vistas de ventas que no tienen
-    @login_required. Estos tests registran el hallazgo C-01.
-
-    NOTA: Cuando se corrija el hallazgo C-01 (agregar @login_required),
-    estos tests DEBEN actualizarse para verificar que retornan 302 → login.
-    """
+class VentasAuthTests(BaseSecurityTest):
+    """Hallazgo C-01 corregido: las vistas de ventas redirigen a login."""
 
     def setUp(self):
         super().setUp()
-        # No re-lanzar excepciones del servidor; queremos ver el código HTTP real
         self.client.raise_request_exception = False
 
-    def test_ventas_anticipos_lista_sin_login(self):
-        """
-        HALLAZGO C-01: lista_anticipos es accesible sin autenticación.
-        Estado actual: retorna 200. Estado esperado tras corrección: 302.
-        """
-        response = self.client.get('/en/ventas/anticipos/')
-        self.assertNotIn(
-            response.status_code, [401, 403],
-            "HALLAZGO C-01: lista_anticipos no requiere autenticación."
-        )
-        # Cuando se corrija, cambiar a: self.assertEqual(response.status_code, 302)
+    def _assert_login_redirect(self, url):
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn('login', response.get('Location', '').lower())
 
-    def test_ventas_balances_sin_login(self):
-        """
-        HALLAZGO C-01: ventas_balances es accesible sin autenticación.
-        """
-        response = self.client.get('/en/ventas/balances/')
-        self.assertNotIn(response.status_code, [401, 403])
+    def test_ventas_anticipos_lista_requiere_login(self):
+        self._assert_login_redirect('/en/ventas/anticipos/')
 
-    def test_ventas_reporte_cobranza_sin_login(self):
-        """
-        HALLAZGO C-01: reporte_cobranza_global es accesible sin autenticación.
-        """
-        response = self.client.get('/en/ventas/reporte-cobranza/')
-        self.assertNotIn(response.status_code, [401, 403])
+    def test_ventas_balances_requiere_login(self):
+        self._assert_login_redirect('/en/ventas/balances/')
 
-    def test_ventas_crear_anticipo_sin_login(self):
-        """
-        HALLAZGO C-01: crear_anticipo (GET) no requiere autenticación.
-        """
-        response = self.client.get('/en/ventas/anticipos/crear/')
-        self.assertNotIn(response.status_code, [401, 403])
+    def test_ventas_reporte_cobranza_requiere_login(self):
+        self._assert_login_redirect('/en/ventas/reporte-cobranza/')
+
+    def test_ventas_crear_anticipo_requiere_login(self):
+        self._assert_login_redirect('/en/ventas/anticipos/crear/')
+
+
+class HardeningTests(BaseSecurityTest):
+    """Auditoría de seguridad dic-2026: CSS del topbar, ZIP bombs, detalle del asistente."""
+
+    def test_css_topbar_neutraliza_cierre_de_style(self):
+        from auditoria.models import SiteConfiguration
+        cfg = SiteConfiguration(custom_topbar_css='a{} </style><script>x</script>')
+        self.assertNotIn('<', cfg.custom_topbar_css_safe)
+
+    def test_css_topbar_rechaza_menor_que_en_clean(self):
+        from django.core.exceptions import ValidationError
+        from auditoria.models import SiteConfiguration
+        with self.assertRaises(ValidationError):
+            SiteConfiguration(custom_topbar_css='</style>').clean()
+
+    def test_extraer_archivos_rechaza_zip_demasiado_grande(self):
+        import io, zipfile
+        from unittest import mock
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from ventas import admin as ventas_admin
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, 'w') as zf:
+            zf.writestr('a.xml', b'<x/>')
+        archivo = SimpleUploadedFile('lote.zip', buf.getvalue())
+        with mock.patch.object(ventas_admin, 'MAX_BYTES_DESCOMPRIMIDOS', 1):
+            with self.assertRaises(ValueError):
+                ventas_admin._extraer_archivos([archivo])
+
+    def test_asistente_detalle_solo_superusuario(self):
+        from types import SimpleNamespace
+        from app.assistant_views import _detalle_para
+        exc = RuntimeError('GOOGLE_API_KEY faltante')
+        self.assertIsNone(_detalle_para(SimpleNamespace(user=SimpleNamespace(is_superuser=False)), exc))
+        self.assertEqual(_detalle_para(SimpleNamespace(user=SimpleNamespace(is_superuser=True)), exc), 'GOOGLE_API_KEY faltante')
 
 
 # ---------------------------------------------------------------------------

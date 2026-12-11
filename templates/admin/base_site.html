@@ -59,7 +59,7 @@
 <style>
   /* ── Dynamic topbar CSS (SiteConfiguration) ── */
   {% if site_config_global and site_config_global.custom_topbar_css %}
-  {{ site_config_global.custom_topbar_css|safe }}
+  {{ site_config_global.custom_topbar_css_safe|safe }}
   {% endif %}
 
   /* ── Critical navbar guard ───────────────────────────────────────

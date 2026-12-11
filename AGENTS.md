@@ -159,6 +159,15 @@ python app/tests/test_ai_system.py
 
 ## Known issues
 
-- **C-01**: `ventas/views.py` views lack `@login_required` decorators (documented in `test_security.py`)
+- **C-01** (fixed): `ventas/views.py` now enforces `@login_required` + `@permission_required`; covered by `VentasAuthTests` in `test_security.py`
 - AI dependencies active in `requirements.txt` but commented out in `pyproject.toml` (build issue)
 - 3 standalone test scripts in `app/tests/` are NOT pytest-compatible
+
+## Security notes
+
+- Last review: 2026-12-11 (see `Docs/SECURITY_AUDIT_REPORT.md`, last section). No critical/high findings open.
+- ZIP uploads (`ventas/admin.py::_extraer_archivos`, `sat_descarga_service.extraer_xml`) must keep size/count limits (ZIP bombs). The `importar_cfdi_lote` CLI does not; use only trusted files.
+- `SiteConfiguration.custom_topbar_css` is rendered with `|safe` via `custom_topbar_css_safe` (neutralizes `<`); never render the raw field.
+- Assistant API errors expose `detalle` (technical cause) only to superusers (`_detalle_para`).
+- Any `|safe` inside `<script>` must go through `app.views._json_for_script`.
+- Pending infra checks: `pip-audit`/`npm audit`, axes real-IP behind proxy, `media/` not exposed by nginx.

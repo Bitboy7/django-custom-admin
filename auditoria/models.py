@@ -1,6 +1,7 @@
 import uuid
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.contrib.auth.models import User
 from django.utils.translation import gettext_lazy as _
@@ -184,6 +185,16 @@ class SiteConfiguration(models.Model):
         verbose_name=_('CSS personalizado para la barra superior'),
         help_text=_('CSS personalizado que se aplicará a la barra de navegación superior del admin.'),
     )
+
+    def clean(self):
+        super().clean()
+        if '<' in (self.custom_topbar_css or ''):
+            raise ValidationError({'custom_topbar_css': _('El CSS no puede contener el carácter "<".')})
+
+    @property
+    def custom_topbar_css_safe(self):
+        """CSS apto para incrustarse en <style>: neutraliza ``<`` (evita cerrar la etiqueta)."""
+        return (self.custom_topbar_css or '').replace('<', '\\3c ')
 
     class Meta:
         verbose_name = _('Configuración del Sitio')

@@ -80,6 +80,11 @@ def _safe_reverse(name: str) -> str | None:
         return None
 
 
+def _detalle_para(request, exc) -> str | None:
+    """Causa técnica (variables de entorno, rutas) solo para superusuarios."""
+    return str(exc) if getattr(request.user, 'is_superuser', False) else None
+
+
 def _error(
     status: int,
     codigo: str,
@@ -218,7 +223,7 @@ def asistente_chat_api(request):
             404,
             "conversacion_no_encontrada",
             "Esa conversación ya no está disponible. Empieza una consulta nueva.",
-            detalle=str(exc),
+            detalle=_detalle_para(request, exc),
         )
     except Exception:
         logger.exception("No se pudo preparar la conversación del asistente")
@@ -237,7 +242,7 @@ def asistente_chat_api(request):
             503,
             "no_configurado",
             "El asistente todavía no está listo en este servidor. Avisa al administrador del sistema.",
-            detalle=str(exc),
+            detalle=_detalle_para(request, exc),
         )
     except ChatConnectionError as exc:
         save_error_message(conversation, str(exc))
@@ -246,7 +251,7 @@ def asistente_chat_api(request):
             "sin_conexion_datos",
             "No pude conectarme con el servicio de reportes. Intenta de nuevo en un momento.",
             reintentable=True,
-            detalle=str(exc),
+            detalle=_detalle_para(request, exc),
         )
     except ChatModelError as exc:
         save_error_message(conversation, str(exc))
@@ -255,7 +260,7 @@ def asistente_chat_api(request):
             "ia_no_disponible",
             "El servicio de IA no respondió. Intenta de nuevo en un momento.",
             reintentable=True,
-            detalle=str(exc),
+            detalle=_detalle_para(request, exc),
         )
     except ChatServiceError as exc:
         save_error_message(conversation, str(exc))

@@ -24,6 +24,7 @@ def _user(**overrides):
     data = {
         "is_authenticated": True,
         "is_staff": True,
+        "is_superuser": True,
         "pk": 7,
         "is_verified": lambda: True,
     }
@@ -153,3 +154,14 @@ def test_success_reports_server_cutoff_date():
     assert response.status_code == 200
     assert data["meta"]["consultado_en"] == "2026-11-20"
     assert data["conversacion_id"] == "42"
+
+
+def test_staff_no_superusuario_no_recibe_detalle_tecnico():
+    with mock.patch.object(views, "resolve_conversation", return_value=object()), mock.patch.object(
+        views, "load_history", return_value=[]
+    ), mock.patch.object(views, "save_user_message"), mock.patch.object(
+        views, "save_error_message"
+    ), mock.patch.object(views, "preguntar", side_effect=ChatConfigurationError("GOOGLE_API_KEY faltante")):
+        response, data = _call(_user(is_superuser=False))
+    assert response.status_code == 503
+    assert "detalle" not in data

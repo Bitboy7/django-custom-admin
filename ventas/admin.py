@@ -1,4 +1,5 @@
 import re
+import zipfile
 from django.contrib import admin
 from django.contrib.admin import ModelAdmin
 from django.contrib.admin.filters import SimpleListFilter
@@ -47,7 +48,9 @@ from djmoney.money import Money
 import json
 from django.contrib import messages
 from django.template.response import TemplateResponse
+from .cfdi_parser import MAX_XML_BYTES
 from .services.metrics_service import CuentasPorCobrarMetrics
+from .services.sat_descarga_service import MAX_ARCHIVOS_POR_PAQUETE, MAX_BYTES_DESCOMPRIMIDOS
 from .services.cache_service import CuentasPorCobrarCache
 from django.utils.html import format_html
 
@@ -88,12 +91,20 @@ def _extraer_archivos(archivos):
         nombre = f.name.lower()
         if nombre.endswith('.zip'):
             with zipfile.ZipFile(io.BytesIO(f.read())) as zf:
-                for info in zf.infolist():
-                    if info.is_dir():
-                        continue
-                    ext = info.filename.lower().rsplit('.', 1)[-1] if '.' in info.filename else ''
-                    if ext in ('xml', 'pdf'):
-                        extraidos.append((info.filename, zf.read(info), ext))
+                # Protección contra ZIP bombs: se valida lo declarado antes de descomprimir.
+                utiles = [
+                    i for i in zf.infolist()
+                    if not i.is_dir() and i.filename.lower().rsplit('.', 1)[-1] in ('xml', 'pdf')
+                ]
+                if len(utiles) > MAX_ARCHIVOS_POR_PAQUETE:
+                    raise ValueError(f'"{f.name}" contiene demasiados archivos.')
+                if sum(i.file_size for i in utiles) > MAX_BYTES_DESCOMPRIMIDOS:
+                    raise ValueError(f'"{f.name}" es demasiado grande al descomprimirse.')
+                for info in utiles:
+                    ext = info.filename.lower().rsplit('.', 1)[-1]
+                    if ext == 'xml' and info.file_size > MAX_XML_BYTES:
+                        raise ValueError(f'{info.filename} excede el tamaño máximo de un CFDI.')
+                    extraidos.append((info.filename, zf.read(info), ext))
         else:
             ext = nombre.rsplit('.', 1)[-1] if '.' in nombre else ''
             if ext in ('xml', 'pdf'):
@@ -1504,7 +1515,10 @@ class VentasAdmin(ModelAdmin):
                 if not archivos_validos and not errores_upload:
                     errores_upload.append('Debes seleccionar al menos un archivo.')
                 if not errores_upload:
-                    extraidos = _extraer_archivos(archivos_validos)
+                    try:
+                        extraidos = _extraer_archivos(archivos_validos)
+                    except (ValueError, zipfile.BadZipFile) as exc:
+                        errores_upload.append(str(exc) or 'ZIP inválido.')
 
             if not errores_upload and extraidos is not None:
                 xmls = [(n, b) for n, b, e in extraidos if e == 'xml']
