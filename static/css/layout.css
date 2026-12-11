@@ -603,8 +603,12 @@ body .sidebar::-webkit-scrollbar-thumb {
   border-radius: var(--radius-full);
 }
 
+/* Lateral de 4px (antes 12px): la barra mide 250px y entre barra de scroll,
+   wrapper y padding de cada enlace al texto le quedaban ~115px; con esto los
+   nombres de sección y enlace caben en una línea. Los hijos siguen alineados
+   con el texto de su sección (4 + 42 = 4 + 12 + 20 + 10). */
 html body aside#jazzy-sidebar :is(.nav-sidebar, .sidebar-menu) {
-  padding: var(--space-3) var(--space-3) var(--space-6);
+  padding: var(--space-3) var(--space-1) var(--space-6);
 }
 html body aside#jazzy-sidebar :is(.nav-sidebar, .sidebar-menu) > .nav-item {
   margin: 2px 0;
@@ -625,7 +629,7 @@ html body aside#jazzy-sidebar :is(.nav-sidebar, .sidebar-menu) .nav-header {
 html body aside#jazzy-sidebar :is(.nav-sidebar, .sidebar-menu) > .nav-item > .nav-link {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: 10px;
   min-height: 44px;
   margin: 0 !important;
   padding: 0 var(--space-3) !important;
@@ -712,7 +716,7 @@ html body aside#jazzy-sidebar :is(.nav-sidebar, .sidebar-menu) > .nav-item > .na
   font-weight: 600;
 }
 
-/* Child items — alineados con el texto del padre (12 + 20 + 12 = 44px) */
+/* Child items — alineados con el texto del padre (12 + 20 + 10 = 42px) */
 html body aside#jazzy-sidebar .nav-treeview {
   padding: 2px 0 var(--space-2);
 }
@@ -721,7 +725,7 @@ html body aside#jazzy-sidebar .nav-treeview > .nav-item > .nav-link {
   align-items: center;
   min-height: 40px;
   margin: 1px 0 !important;
-  padding: 0 var(--space-3) 0 44px !important;
+  padding: 0 var(--space-3) 0 42px !important;
   border: 0 !important;
   border-radius: var(--radius-md) !important;
   background: transparent !important;
@@ -871,7 +875,9 @@ body .content-header {
 }
 
 /* ── Footer ────────────────────────────────────────────────────── */
-body .main-footer {
+/* Jazzmin (AdminLTE 4) usa .app-footer; .main-footer queda por compatibilidad. */
+body .main-footer,
+body .app-footer {
   background: var(--surface-card) !important;
   border-top: 1px solid var(--border-default) !important;
   padding: var(--space-3) var(--space-6) !important;
@@ -879,6 +885,19 @@ body .main-footer {
   font-size: var(--font-size-xs);
   color: var(--text-muted) !important;
 }
+body .app-footer strong,
+body .app-footer b { color: var(--text-secondary); }
+
+/* Modo oscuro: franja verde de la casa (teal sobre el azul costa). */
+html[data-theme="dark"] body .main-footer,
+html[data-theme="dark"] body .app-footer {
+  background: color-mix(in srgb, var(--erp-teal) 34%, var(--erp-coast-950)) !important;
+  border-top: 1px solid color-mix(in srgb, var(--erp-teal) 70%, transparent) !important;
+  color: rgba(244, 244, 249, 0.72) !important;
+}
+html[data-theme="dark"] body .app-footer strong,
+html[data-theme="dark"] body .app-footer b { color: rgba(244, 244, 249, 0.94); }
+html[data-theme="dark"] body .app-footer a { color: var(--erp-mint); }
 
 /* ── Sidebar fija (sidebar_fixed) ──────────────────────────────────
    La barra ocupa todo el alto de la ventana en cualquier página, por

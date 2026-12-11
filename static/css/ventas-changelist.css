@@ -415,18 +415,21 @@ body.app-ventas.model-ventas.change-list #changelist #result_list tbody tr:hover
   background: rgba(184, 219, 217, 0.16) !important;
 }
 
-body.app-ventas.model-ventas.change-list #changelist #result_list td.field-fecha_salida_manifiesto {
-  background: var(--sales-table-key-bg, rgba(184, 219, 217, 0.22)) !important;
-  color: var(--sales-table-key-text, var(--brand-navy)) !important;
-  font-family: var(--font-body, "Inter", "Segoe UI", sans-serif) !important;
+/* El ID es el índice de la tabla: Django lo pinta como <th> (columna
+   clave, mismo fondo que la cabecera, tables.css) y es el enlace a la venta. */
+body.app-ventas.model-ventas.change-list #changelist #result_list tbody th.field-id {
   font-feature-settings: "lnum" 1, "tnum" 1;
   font-variant-numeric: lining-nums tabular-nums;
-  font-weight: 700 !important;
-  letter-spacing: 0.01em;
+  font-size: var(--font-size-sm);
+  letter-spacing: 0;
+  text-align: right;
+  vertical-align: middle;
+  width: 1%;
 }
 
-body.app-ventas.model-ventas.change-list #changelist #result_list tbody tr:hover td.field-fecha_salida_manifiesto {
-  background: rgba(184, 219, 217, 0.28) !important;
+body.app-ventas.model-ventas.change-list #changelist #result_list td.field-get_fecha_emision {
+  font-variant-numeric: lining-nums tabular-nums;
+  white-space: nowrap;
 }
 
 .sales-money,
@@ -609,10 +612,6 @@ html[data-theme="dark"] body.app-ventas.model-ventas.change-list #changelist #re
 
 html[data-theme="dark"] body.app-ventas.model-ventas.change-list #changelist #result_list tbody tr:hover td {
   background: rgba(154, 197, 195, 0.12) !important;
-}
-
-html[data-theme="dark"] body.app-ventas.model-ventas.change-list #changelist #result_list tbody tr:hover td.field-fecha_salida_manifiesto {
-  background: rgba(154, 197, 195, 0.2) !important;
 }
 
 html[data-theme="dark"] body.app-ventas.model-ventas.change-list .sales-period-bar,

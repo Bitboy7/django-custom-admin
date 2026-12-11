@@ -12,6 +12,8 @@ from django.utils.html import format_html
 from django.urls import reverse
 from django.utils.safestring import mark_safe
 
+from app.admin_estado import insignia, texto
+
 
 # ==================== CATEGORÍAS DE INVERSIÓN ====================
 
@@ -179,27 +181,16 @@ class InversionAdmin(ImportExportModelAdmin, ModelAdmin):
     def tipo_movimiento_badge(self, obj):
         """Muestra el tipo de movimiento con color"""
         if obj.tipo_movimiento == 'ENTRADA':
-            color = '#28a745'  # verde
-            icon = '↓'
-        else:
-            color = '#dc3545'  # rojo
-            icon = '↑'
-        
-        return format_html(
-            '<span style="background-color: {}; color: white; padding: 3px 8px; border-radius: 3px; font-weight: bold;">'
-            '{} {}</span>',
-            color, icon, obj.get_tipo_movimiento_display()
-        )
+            return insignia(obj.get_tipo_movimiento_display(), 'ok', icono='arrow-down')
+        return insignia(obj.get_tipo_movimiento_display(), 'riesgo', icono='arrow-up')
     tipo_movimiento_badge.short_description = 'Tipo'
     tipo_movimiento_badge.admin_order_field = 'tipo_movimiento'
     
     def tiene_documento(self, obj):
         """Indica si tiene documento adjunto"""
         if obj.documento_soporte:
-            return mark_safe(
-                '<span style="color: green;">✓ Sí</span>'
-            )
-        return mark_safe('<span style="color: gray;">✗ No</span>')
+            return insignia('Sí', 'ok', icono='paperclip')
+        return texto('No', 'neutro')
     tiene_documento.short_description = 'Documento'
     
     def rendimientos_count(self, obj):

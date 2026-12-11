@@ -120,12 +120,15 @@ python app/tests/test_ai_system.py
 ## Features to know
 
 - **Admin theme**: Uses **Jazzmin** (configured in settings.py, ~300 lines). NOT Django Unfold (README is misleading).
+- **Admin sidebar**: declared in one list, `SIDEBAR_SECTIONS` in `app/settings.py` (section, icon, links with their own view permission). All apps are in `hide_apps`; a new admin page or model needs a link there. Rules (tested in `app/tests/test_sidebar.py`): section names ≤ 16 chars and never equal to an installed app label in lowercase (Jazzmin would attach the links to that hidden app), links ≤ 21 chars and never named like their section, every registered model reachable. Section icons are applied by `base_site.html` (Jazzmin skips them for non-app groups).
+- **State colors in admin tables**: never inline `style="color:…"` in a `list_display` method; use `app/admin_estado.py` (`texto`, `insignia`, `punto`, `dinero`) with the five tones `ok / aviso / info / riesgo / neutro`. Colors are `--estado-*` tokens in `static/css/tokens.css` (AA in light and dark), classes in `static/css/tables.css`. Guarded by `AdminSinColoresEnLineaTest` in `ventas/tests.py`.
 - **2FA**: `django-two-factor-auth` + `django-otp`. All admin access requires TOTP setup. Login at `/account/login/`, redirected to `two_factor:login`.
 - **Brute-force protection**: `django-axes` — 5 attempts, 1h cooldown, locked per username+IP.
 - **Redis cache**: 3 logical DBs (default `/1`, sessions `/2`, static `/3`). Falls back to `LocMemCache` if `REDIS_URL` unset.
 - **i18n**: URLs use `i18n_patterns` (language prefix). PO files in `locale/{en,es,pt,de,fr}/LC_MESSAGES/`.
 - **Currency**: `django-money` with MXN default, US number format (`.` decimal, `,` thousands).
 - **Template tags**: in `gastos/templatetags/` and `ventas/templatetags/` (NOT in `app/`).
+- **Guided tours**: driver.js is vendored in `static/vendor/driverjs/` (no CDN). One script per page: `balance-tours.js` (balances), `asistente-tour.js`, `centro-sat-tour.js` (Centro SAT; walks the four tabs via `window.CentroSAT` from `centro-sat.js`). Each opens once per user (localStorage, versioned key) and again with `?guia=1` or the page's help button. Jest tests in `static/js/__tests__/` (`npx jest`).
 - **Static files**: WhiteNoise in production (`CompressedStaticFilesStorage`). CSS: `static/css/admin_custom.css` + Tailwind (no tailwind.config.js found).
 
 ## Docker dev quirks

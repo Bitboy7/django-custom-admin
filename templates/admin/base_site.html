@@ -154,6 +154,7 @@
 {% endblock %}
 
 {% block extrajs %}
+{{ sidebar_section_icons|json_script:"sidebar-section-icons" }}
 {{ block.super }}
 <script src="https://unpkg.com/htmx.org@1.9.12"></script>
 <script src="{% static 'js/htmx-toast.js' %}"></script>
@@ -381,6 +382,22 @@
   }
 
   /* ── Mark the current top-level destination ── */
+  /* Iconos de sección de la barra lateral (settings.SIDEBAR_SECTIONS).
+     Jazzmin no busca icono para los grupos que no son apps de Django. */
+  function iconizeSidebarSections() {
+    var data = document.getElementById('sidebar-section-icons');
+    if (!data) return;
+    var icons;
+    try { icons = JSON.parse(data.textContent); } catch (e) { return; }
+    document.querySelectorAll('#jazzy-navigation > li.has-treeview > a.nav-link').forEach(function (link) {
+      var label = link.querySelector('p');
+      var icon = link.querySelector('.nav-icon');
+      if (!label || !icon) return;
+      var name = (label.firstChild && label.firstChild.textContent || '').trim();
+      if (icons[name]) icon.className = 'nav-icon ' + icons[name];
+    });
+  }
+
   function markCurrentNav() {
     var navbar = document.getElementById('jazzy-navbar');
     if (!navbar) return;
@@ -501,6 +518,7 @@
     buildAvatar();
     buildUserDropdown();
     enhanceNavbar();
+    iconizeSidebarSections();
     markCurrentNav();
 
     /* Dynamic brand text (kept for assistive tech / future wordmark use) */

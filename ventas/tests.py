@@ -127,6 +127,38 @@ class VentasAdminDisplayTest(SimpleTestCase):
         self.assertIn('fas fa-check', html)
         self.assertNotIn('✓', html)
 
+    def test_id_es_el_indice_y_fecha_se_llama_emision(self):
+        self.assertEqual(self.model_admin.list_display[:2], ('id', 'get_fecha_emision'))
+        self.assertEqual(self.model_admin.list_display_links, ('id',))
+        self.assertEqual(self.model_admin.get_fecha_emision.short_description, 'Fecha emisión')
+        self.assertEqual(self.model_admin.get_fecha_emision.admin_order_field, 'fecha_salida_manifiesto')
+
+    def test_estado_cobranza_usa_insignia_del_sistema(self):
+        # Una segunda definición con colores en línea pisaba esta.
+        venta = SimpleNamespace(
+            estado_cobranza='Parcial',
+            get_estado_cobranza_display=lambda: 'Parcialmente Pagado',
+        )
+
+        html = str(self.model_admin.get_estado_cobranza(venta))
+
+        self.assertIn('sales-badge--partial', html)
+        self.assertNotIn('style=', html)
+
+
+class AdminSinColoresEnLineaTest(SimpleTestCase):
+    """Las columnas de las tablas usan app/admin_estado.py, no colores sueltos."""
+
+    def test_list_display_sin_colores_en_linea(self):
+        import re
+        from pathlib import Path
+        base = Path(__file__).resolve().parent.parent
+        patron = re.compile(r'style="color:\s*(\{\}|green|red|orange|blue|darkred|darkorange|navy|gray)')
+        for ruta in ('ventas/admin.py', 'gastos/admin.py', 'capital_inversiones/admin.py',
+                     'reportes/admin.py', 'app/admin.py'):
+            texto = (base / ruta).read_text(encoding='utf-8')
+            self.assertEqual(patron.findall(texto), [], ruta)
+
 
 class CFDIUploadLimitsTest(SimpleTestCase):
 

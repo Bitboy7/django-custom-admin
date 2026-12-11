@@ -27,6 +27,7 @@
   --csat-station-done: #5f9e9a;
   --csat-field-bg: #ffffff;
   --csat-sel: rgba(184, 219, 217, 0.55);
+  --csat-focus: var(--blue-slate);
   color: var(--text-primary);
   display: flex;
   flex-direction: column;
@@ -49,10 +50,13 @@ html[data-theme="dark"] .csat {
   --csat-station-done: #8cc4bf;
   --csat-field-bg: #1e252b;
   --csat-sel: rgba(154, 197, 195, 0.35);
+  --csat-focus: var(--light-blue);
 }
 
 .csat ::selection { background: var(--csat-sel); color: inherit; }
 .csat .csat-mono { font-family: var(--font-mono); font-size: 0.92em; letter-spacing: -0.01em; }
+/* `hidden` siempre gana, aunque la clase declare display (p. ej. .csat-field). */
+.csat [hidden] { display: none !important; }
 .csat-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ── Tarjetas ─────────────────────────────────────────────────── */
@@ -118,13 +122,15 @@ html[data-theme="dark"] .csat-sub { color: var(--text-secondary); }
 }
 .csat-chip--ok { background: var(--csat-ok-bg); color: var(--csat-ok-fg); }
 .csat-chip--warn { background: var(--csat-warn-bg); color: var(--csat-warn-fg); white-space: normal; }
-.csat-chip--live {
+.csat-chip--live, .csat-chip--action {
   background: var(--surface-card); color: var(--text-secondary);
   border-color: var(--border-default);
   cursor: pointer; font: inherit; font-size: 0.78rem; font-weight: 600;
   transition: border-color var(--duration-fast) var(--csat-ease), background var(--duration-fast) var(--csat-ease);
 }
-.csat-chip--live:hover { border-color: var(--blue-slate); background: var(--surface-hover); }
+.csat-chip--live:hover, .csat-chip--action:hover { border-color: var(--blue-slate); background: var(--surface-hover); }
+.csat-chip--action i { color: var(--blue-slate); }
+html[data-theme="dark"] .csat-chip--action i { color: var(--light-blue); }
 
 .csat-pulse {
   position: relative;
@@ -163,7 +169,7 @@ html[data-theme="dark"] .csat-tab { color: var(--text-secondary); }
 .csat-tab:hover { color: var(--text-secondary); background: var(--surface-hover); }
 .csat-tab[aria-selected="true"] { color: var(--charcoal-blue); }
 html[data-theme="dark"] .csat-tab[aria-selected="true"] { color: var(--light-blue); }
-.csat-tab:focus-visible { outline: 2px solid var(--light-blue); outline-offset: -2px; }
+.csat-tab:focus-visible { outline: 2px solid var(--csat-focus); outline-offset: -2px; }
 .csat-tab-count {
   min-width: 1.6rem; padding: 0.1rem 0.45rem;
   border-radius: var(--radius-full);
@@ -179,7 +185,6 @@ html[data-theme="dark"] .csat-tab[aria-selected="true"] { color: var(--light-blu
 }
 html[data-theme="dark"] .csat-tabs-ink { background: var(--light-blue); }
 
-.csat-panel[hidden] { display: none; }
 .csat-panel { animation: csat-in 260ms var(--csat-ease); }
 @keyframes csat-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
@@ -288,7 +293,7 @@ html[data-theme="dark"] .csat-seg-opt input:checked + span { border-color: var(-
 .csat-switch input { position: absolute; opacity: 0; pointer-events: none; }
 .csat-switch span {
   display: block; padding: 0.35rem 0.8rem;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   font-size: 0.8125rem; font-weight: 600; color: var(--text-muted);
   transition: background var(--duration-fast) var(--csat-ease), color var(--duration-fast) var(--csat-ease), box-shadow var(--duration-fast) var(--csat-ease);
 }
@@ -303,12 +308,12 @@ html[data-theme="dark"] .csat-switch input:checked + span { background: #3a4750;
   border: 1px solid var(--border-default); border-radius: var(--radius-full);
   background: var(--surface-card); color: var(--text-secondary);
   font: inherit; font-size: 0.78rem; font-weight: 600; cursor: pointer;
-  transition: all var(--duration-fast) var(--csat-ease);
+  transition: background var(--duration-fast) var(--csat-ease), border-color var(--duration-fast) var(--csat-ease), color var(--duration-fast) var(--csat-ease), transform 120ms var(--csat-ease);
 }
 .csat-atajo:hover { border-color: var(--blue-slate); background: var(--surface-hover); }
 .csat-atajo[aria-pressed="true"] { background: var(--charcoal-blue); border-color: var(--charcoal-blue); color: #fff; }
 html[data-theme="dark"] .csat-atajo[aria-pressed="true"] { background: var(--light-blue); border-color: var(--light-blue); color: #13222a; }
-.csat-atajo:focus-visible { outline: 2px solid var(--light-blue); outline-offset: 2px; }
+
 .csat-fechas { display: grid; grid-template-columns: 1fr auto 1fr; gap: var(--space-2); align-items: end; margin-top: var(--space-2); }
 .csat-fechas-sep { padding-bottom: 0.6rem; color: var(--text-muted); }
 .csat-input-wrap { display: flex; flex-direction: column; gap: 0.25rem; margin: 0; }
@@ -323,7 +328,6 @@ html[data-theme="dark"] .csat-hint { color: var(--text-secondary); }
   border-radius: var(--radius-md);
   background: var(--csat-bad-bg);
 }
-.csat-error[hidden] { display: none; }
 
 .csat-resumen {
   margin-top: var(--space-5);
@@ -372,7 +376,7 @@ html body.layout-fixed .app-main.app-main:has(.csat) { overflow: clip; }
   transition: background var(--duration-fast) var(--csat-ease), border-color var(--duration-fast) var(--csat-ease), transform 120ms var(--csat-ease), box-shadow var(--duration-fast) var(--csat-ease);
 }
 .csat-btn:active:not(:disabled) { transform: translateY(1px); }
-.csat-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--action-primary-ring), 0 0 0 1px var(--light-blue); }
+
 .csat-btn--primary { background: var(--action-primary); color: var(--action-primary-contrast) !important; box-shadow: 0 1px 2px rgba(47, 69, 80, 0.25); }
 .csat-btn--primary:hover:not(:disabled) { background: var(--action-primary-hover); }
 html[data-theme="dark"] .csat-btn--primary { background: var(--light-blue); color: #13222a !important; }
@@ -410,9 +414,8 @@ html[data-theme="dark"] .csat-link-btn { color: var(--light-blue); }
   padding: 0.2rem 0.6rem;
   font: inherit; font-size: 0.75rem; font-weight: 600; cursor: pointer;
 }
-.csat-chip-cliente[hidden] { display: none; }
 .csat-chip-cliente:hover { background: rgba(88, 111, 124, 0.08); }
-.csat-chip-cliente:focus-visible { outline: 2px solid var(--charcoal-blue); outline-offset: 2px; }
+
 html[data-theme="dark"] .csat-chip-cliente { color: var(--light-blue); }
 
 /* ── Cola en vivo y línea de estaciones ───────────────────────── */
@@ -440,7 +443,7 @@ html[data-theme="dark"] .csat-chip-cliente { color: var(--light-blue); }
   display: grid;
   grid-template-columns: var(--csat-talon) minmax(0, 1fr);
   border: 1px solid var(--border-default);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: var(--surface-card);
   /* las muescas recortan de verdad la boleta */
   -webkit-mask:
@@ -457,7 +460,7 @@ html[data-theme="dark"] .csat-sol { --talon-bg: #3b5866; }
 .csat-talon {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem;
   padding: var(--space-3) var(--space-2);
-  border-radius: 9px 0 0 9px;
+  border-radius: calc(var(--radius-md) - 1px) 0 0 calc(var(--radius-md) - 1px);
   border-right: 2px dashed var(--surface-card);
   background: var(--talon-bg);
   color: var(--talon-fg);
@@ -523,15 +526,15 @@ html[data-theme="dark"] .csat-ruta small { color: var(--text-secondary); }
 
 .csat-sol-acciones { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.45rem; }
 .csat-accion {
-  min-height: 32px; padding: 0.25rem 0.8rem;
-  border: 1px solid var(--border-strong); border-radius: 6px;
-  background: transparent; color: var(--text-primary);
-  font-size: 0.78rem; font-weight: 700; cursor: pointer;
-  transition: background var(--duration-fast) var(--csat-ease), border-color var(--duration-fast) var(--csat-ease);
+  min-height: 2rem; padding: 0.35rem 0.75rem;
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  background: var(--surface-card); color: var(--text-secondary);
+  font: inherit; font-size: 0.8rem; font-weight: 700; cursor: pointer;
+  transition: background var(--duration-fast) var(--csat-ease), border-color var(--duration-fast) var(--csat-ease), transform 120ms var(--csat-ease);
 }
 .csat-accion:hover { background: var(--csat-ok-bg); border-color: var(--csat-station-done); }
 .csat-accion--fuerte { background: var(--csat-ok-bg); border-color: transparent; color: var(--csat-ok-fg); }
-.csat-accion:focus-visible { outline: 2px solid var(--csat-station); outline-offset: 2px; }
+
 .csat-sol-msg { margin: 0.25rem 0 0; font-size: 0.78rem; color: var(--csat-bad-fg); }
 .csat-sol-msg--info { color: var(--text-secondary); }
 
@@ -615,7 +618,7 @@ html[data-theme="dark"] .csat-cola-foot { color: var(--text-secondary); }
   padding: 0.3rem 0;
 }
 .csat-mas summary::-webkit-details-marker { display: none; }
-.csat-mas summary:focus-visible { outline: 2px solid var(--light-blue); outline-offset: 2px; border-radius: 4px; }
+.csat-mas summary { border-radius: var(--radius-sm); }
 .csat-mas-count { padding: 0 0.4rem; border-radius: var(--radius-full); background: var(--charcoal-blue); color: #fff; font-size: 0.7rem; }
 .csat-mas-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 var(--space-3); }
 
@@ -643,7 +646,6 @@ html[data-theme="dark"] .csat-cola-foot { color: var(--text-secondary); }
   font-size: 0.8125rem;
   animation: csat-in 220ms var(--csat-ease);
 }
-.csat-bulk[hidden] { display: none; }
 .csat-bulk .csat-btn--primary { background: var(--light-blue); color: #13222a !important; }
 .csat-bulk .csat-btn--primary:hover:not(:disabled) { background: #d3ebea; }
 .csat-bulk .csat-btn--ghost { background: transparent; color: #fff !important; border-color: rgba(255, 255, 255, 0.4); }
@@ -688,7 +690,7 @@ html[data-theme="dark"] .csat-sub-cell { color: var(--text-secondary); }
 .csat-sort::after { content: "↕"; opacity: 0.45; font-size: 0.8rem; }
 .csat-sort[aria-sort="ascending"]::after { content: "↑"; opacity: 1; }
 .csat-sort[aria-sort="descending"]::after { content: "↓"; opacity: 1; }
-.csat-sort:focus-visible { outline: 2px solid var(--light-blue); outline-offset: 2px; border-radius: 2px; }
+
 
 .csat-uuid {
   display: inline-flex; align-items: center; gap: 0.35rem;
@@ -703,7 +705,7 @@ html[data-theme="dark"] .csat-sub-cell { color: var(--text-secondary); }
 .csat-doc {
   display: inline-block;
   padding: 0.18rem 0.5rem;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border-default);
   background: var(--surface-card);
   font-size: 0.72rem; font-weight: 700; color: var(--text-secondary);
@@ -735,7 +737,7 @@ html[data-theme="dark"] .csat-sub-cell { color: var(--text-secondary); }
 }
 .csat-icon-btn:hover { background: var(--surface-card); border-color: var(--border-strong); color: var(--charcoal-blue); }
 html[data-theme="dark"] .csat-icon-btn:hover { color: var(--light-blue); }
-.csat-icon-btn:focus-visible { outline: 2px solid var(--light-blue); outline-offset: 1px; }
+
 
 .csat-paginacion {
   display: flex; align-items: center; gap: var(--space-3);
@@ -824,7 +826,92 @@ html[data-theme="dark"] .csat-datos dt { color: var(--text-secondary); }
 .csat-toast--info .csat-toast-ico { background: var(--csat-zebra); color: var(--blue-slate); }
 .csat-toast strong { display: block; color: var(--text-primary); font-size: 0.84rem; margin-bottom: 0.1rem; }
 .csat-toast p { margin: 0; line-height: 1.45; }
-.csat-toast button { margin-left: auto; border: 0; background: none; color: var(--text-muted); cursor: pointer; padding: 0.15rem; }
+.csat-toast button {
+  margin-left: auto; flex-shrink: 0;
+  display: grid; place-items: center; width: 1.75rem; height: 1.75rem;
+  border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-muted); cursor: pointer;
+  transition: background var(--duration-fast) var(--csat-ease), color var(--duration-fast) var(--csat-ease);
+}
+.csat-toast button:hover { background: var(--surface-hover); color: var(--text-primary); }
+
+/* ── Un solo foco y una sola pulsación para todo lo que se pulsa ── */
+.csat :is(.csat-btn, .csat-accion, .csat-atajo, .csat-chip--live, .csat-chip--action, .csat-chip-cliente,
+  .csat-icon-btn, .csat-link-btn, .csat-uuid, .csat-sort, .csat-mas summary):focus-visible,
+.csat-toast button:focus-visible {
+  outline: 2px solid var(--csat-focus);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+.csat :is(.csat-btn, .csat-accion, .csat-atajo, .csat-chip--live, .csat-chip--action, .csat-icon-btn):active:not(:disabled) {
+  transform: translateY(1px);
+}
+.csat .csat-sort:focus-visible { outline-color: #ffffff; }
+
+/* ── Guía (driver.js) ─────────────────────────────────────────── */
+.csat--tour .csat-panel { animation: none; }
+.driver-popover.csat-tour-popover {
+  max-width: 23rem;
+  padding: 1.1rem 1.15rem 0.95rem;
+  border: 1px solid var(--border-default);
+  border-top: 3px solid var(--charcoal-blue);
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  box-shadow: 0 22px 48px -16px rgba(15, 30, 38, 0.45);
+}
+.csat-tour-popover .driver-popover-title {
+  font-family: var(--font-body);
+  font-size: 1rem; font-weight: 800; letter-spacing: -0.01em; line-height: 1.3;
+  color: var(--text-secondary);
+  padding-right: 1.5rem;
+}
+.csat-tour-popover .driver-popover-description {
+  margin-top: 0.35rem;
+  font-size: 0.84rem; line-height: 1.55;
+  color: var(--text-muted);
+}
+.csat-tour-popover .driver-popover-description b { color: var(--text-primary); font-weight: 700; }
+.csat-tour-popover .csat-mono { font-family: var(--font-mono); font-size: 0.9em; }
+.csat-tour-popover .driver-popover-close-btn {
+  top: 0.55rem; right: 0.55rem; width: 1.75rem; height: 1.75rem;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted); font-size: 1.15rem;
+}
+.csat-tour-popover .driver-popover-close-btn:hover { background: var(--surface-hover); color: var(--text-primary); }
+.csat-tour-popover .driver-popover-footer { margin-top: 0.95rem; align-items: center; }
+.csat-tour-popover .driver-popover-progress-text {
+  font-size: 0.75rem; font-weight: 600; color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.csat-tour-popover .driver-popover-navigation-btns { gap: 0.4rem; }
+.csat-tour-popover .driver-popover-footer button {
+  min-height: 2rem; margin: 0; padding: 0.35rem 0.8rem;
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  background: var(--surface-card); color: var(--text-secondary);
+  font: inherit; font-size: 0.8rem; font-weight: 700; text-shadow: none;
+  transition: background var(--duration-fast) var(--csat-ease), border-color var(--duration-fast) var(--csat-ease), transform 120ms var(--csat-ease);
+}
+.csat-tour-popover .driver-popover-footer button:hover { background: var(--surface-hover); border-color: var(--blue-slate); }
+.csat-tour-popover .driver-popover-footer .driver-popover-next-btn {
+  background: var(--action-primary); border-color: var(--action-primary); color: var(--action-primary-contrast);
+}
+.csat-tour-popover .driver-popover-footer .driver-popover-next-btn:hover { background: var(--action-primary-hover); border-color: var(--action-primary-hover); }
+.csat-tour-popover .driver-popover-footer button:active { transform: translateY(1px); }
+.csat-tour-popover button:focus-visible { outline: 2px solid var(--blue-slate); outline-offset: 2px; }
+.csat-tour-popover .driver-popover-footer .driver-popover-btn-disabled { opacity: 0.45; pointer-events: none; }
+html[data-theme="dark"] .driver-popover.csat-tour-popover { border-top-color: var(--light-blue); }
+html[data-theme="dark"] .csat-tour-popover .driver-popover-title { color: var(--text-primary); }
+html[data-theme="dark"] .csat-tour-popover .driver-popover-description,
+html[data-theme="dark"] .csat-tour-popover .driver-popover-progress-text { color: var(--text-secondary); }
+html[data-theme="dark"] .csat-tour-popover .driver-popover-footer .driver-popover-next-btn { background: var(--light-blue); border-color: var(--light-blue); color: #13222a; }
+html[data-theme="dark"] .csat-tour-popover .driver-popover-footer .driver-popover-next-btn:hover { background: #c9e6e4; border-color: #c9e6e4; }
+html[data-theme="dark"] .csat-tour-popover button:focus-visible { outline-color: var(--light-blue); }
+/* La flecha toma el color de la tarjeta (driver.css la pinta blanca). */
+html[data-theme="dark"] .csat-tour-popover .driver-popover-arrow-side-left { border-left-color: var(--surface-card); }
+html[data-theme="dark"] .csat-tour-popover .driver-popover-arrow-side-right { border-right-color: var(--surface-card); }
+html[data-theme="dark"] .csat-tour-popover .driver-popover-arrow-side-top { border-top-color: var(--surface-card); }
+html[data-theme="dark"] .csat-tour-popover .driver-popover-arrow-side-bottom { border-bottom-color: var(--surface-card); }
 
 /* ── Adaptación ───────────────────────────────────────────────── */
 @media (max-width: 1100px) {
@@ -838,6 +925,7 @@ html[data-theme="dark"] .csat-datos dt { color: var(--text-secondary); }
   .csat-head-text { padding: var(--space-4) var(--space-4) 0; }
   .csat-head-status { justify-content: flex-start; padding: 0 var(--space-4) var(--space-4); }
   .csat-head > * { margin-top: 0; }
+  .csat-card-head--row { flex-wrap: wrap; }
   .csat-card-head, .csat-cola-list, .csat-filtros, .csat-resumen-bar, .csat-paginacion, .csat-cola-foot, .csat-res { padding-left: var(--space-4); padding-right: var(--space-4); }
   .csat-form > .csat-field, .csat-form > div > .csat-field, .csat-form > div > .csat-row, .csat-form > .csat-row,
   .csat-form > [data-modo], .csat-form > .csat-resumen, .csat-form > .csat-actions, .csat-form > .csat-error--block,
@@ -853,6 +941,17 @@ html[data-theme="dark"] .csat-datos dt { color: var(--text-secondary); }
   .csat-form > .csat-actions.csat-actions--dock { margin: var(--space-4) 0 0; padding: var(--space-3) var(--space-4); flex-wrap: wrap; }
   .csat-bulk { margin-left: var(--space-4); margin-right: var(--space-4); }
   .csat-toasts { right: 0.75rem; left: 0.75rem; width: auto; bottom: 5.5rem; }
+  .driver-popover.csat-tour-popover { max-width: calc(100vw - 1.5rem); }
+}
+@media (pointer: coarse) {
+  .csat-btn, .csat-btn--sm, .csat-accion, .csat-tab, .csat-chip--live, .csat-chip--action,
+  .csat input[type="text"], .csat input[type="search"], .csat input[type="date"], .csat input[type="number"], .csat select {
+    min-height: 44px;
+  }
+  .csat-atajo { min-height: 40px; padding-inline: 0.9rem; }
+  .csat-switch span { padding-block: 0.6rem; }
+  .csat-icon-btn, .csat-toast button { width: 44px; height: 44px; }
+  .csat-tour-popover .driver-popover-footer button { min-height: 44px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

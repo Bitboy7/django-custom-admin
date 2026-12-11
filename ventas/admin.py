@@ -37,6 +37,8 @@ from django.http import (
 from django.shortcuts import render, redirect
 from django.urls import path, reverse
 from django.utils.safestring import mark_safe
+
+from app.admin_estado import dinero, insignia, punto, texto
 from django.db import models
 from django.db.models import Sum, Count, Avg, Q, F, Case, When, Value
 from django.db.models.functions import Extract, TruncMonth, TruncDay, Coalesce
@@ -383,20 +385,12 @@ class ClienteAdmin(CuadreSATMixin, ImportExportModelAdmin, ModelAdmin):
         if obj.tipo_cliente == 'Contado':
             return 'N/A'
         disponible = obj.credito_disponible()
-        color = 'green' if disponible > 0 else 'red'
-        return format_html(
-            '<span style="color: {}">${}</span>',
-            color, f"{float(disponible):,.2f}"
-        )
+        return texto(dinero(disponible), 'ok' if disponible > 0 else 'riesgo')
     get_credito_disponible.short_description = 'Crédito Disponible'
 
     def get_saldo_conciliado(self, obj):
         saldo = obj.saldo_conciliado()
-        color = 'red' if saldo > 0 else 'green'
-        return format_html(
-            '<span style="color: {}">${}</span>',
-            color, f"{saldo:,.2f}"
-        )
+        return texto(dinero(saldo), 'riesgo' if saldo > 0 else 'ok')
     get_saldo_conciliado.short_description = 'Saldo CFDI (conciliado)'
 
     def get_urls(self):
@@ -776,10 +770,11 @@ class VentasAdmin(ModelAdmin):
         css = {'all': ('css/pagoventa_modal.css',)}
     
     list_display = (
-        'fecha_salida_manifiesto', 'carga', 'get_cliente_info', 'get_monto_formateado', 
-        'modalidad_pago', 'get_estado_cobranza', 'get_dias_vencimiento', 
+        'id', 'get_fecha_emision', 'carga', 'get_cliente_info', 'get_monto_formateado',
+        'modalidad_pago', 'get_estado_cobranza', 'get_dias_vencimiento',
         'tipo_venta', 'get_mercado_destino', 'get_saldo_pendiente'
     )
+    list_display_links = ('id',)
     
     list_filter = (
         VencimientoFilter, MontoVentaFilter, 'tipo_registro', 'modalidad_pago', 'estado_cobranza',
@@ -1707,6 +1702,10 @@ class VentasAdmin(ModelAdmin):
         )
     get_cliente_info.short_description = 'Cliente & Riesgo'
     
+    @admin.display(description='Fecha emisión', ordering='fecha_salida_manifiesto')
+    def get_fecha_emision(self, obj):
+        return obj.fecha_salida_manifiesto
+
     def get_monto_formateado(self, obj):
         """Monto con formato mejorado"""
         money_class = 'sales-money--cash' if obj.modalidad_pago == 'Contado' else 'sales-money--credit'
@@ -2994,36 +2993,15 @@ class VentasAdmin(ModelAdmin):
         """Vista de exportación con opciones avanzadas"""
         return redirect('admin:ventas_ventas_changelist')
     
-    def get_estado_cobranza(self, obj):
-        colors = {
-            'Pagado': 'green',
-            'Pendiente': 'orange', 
-            'Parcial': 'blue',
-            'Vencido': 'red',
-            'Incobrable': 'darkred'
-        }
-        color = colors.get(obj.estado_cobranza, 'black')
-        return format_html(
-            '<span style="color: {}; font-weight: bold;">{}</span>',
-            color, obj.get_estado_cobranza_display()
-        )
-    get_estado_cobranza.short_description = 'Estado Cobranza'
-    
-    def get_dias_vencimiento(self, obj):
-        if obj.modalidad_pago == 'Contado':
-            return '-'
-        dias = obj.dias_vencido()
-        if dias > 0:
-            return format_html('<span style="color: red;">+{} días</span>', dias)
-        elif dias < 0:
-            return format_html('<span style="color: green;">{} días</span>', abs(dias))
-        else:
-            return 'Vence hoy'
-    get_dias_vencimiento.short_description = 'Vencimiento'
-    
-    def get_mercado_destino(self, obj):
-        return obj.mercado_destino.nombre if obj.mercado_destino else obj.tipo_venta
-    get_mercado_destino.short_description = 'Mercado'
+
+# Tono por estado de cobranza de una venta (app/admin_estado.py)
+TONO_COBRANZA = {
+    'Pagado': 'ok',
+    'Pendiente': 'aviso',
+    'Parcial': 'info',
+    'Vencido': 'riesgo',
+    'Incobrable': 'riesgo',
+}
 
 # Administración para PagoVenta
 class PagoVentaResource(resources.ModelResource):
@@ -3135,28 +3113,18 @@ class PagoVentaAdmin(ImportExportModelAdmin, ModelAdmin):
         """Muestra el saldo pendiente de la venta"""
         if obj and obj.venta:
             saldo = obj.venta.saldo_pendiente()
-            color = '#5a7d6b' if saldo > 0 else '#586f7c'
-            return format_html(
-                '<strong style="color:{}">Saldo pendiente: ${}</strong>',
-                color, f'{float(saldo):,.2f}'
-            )
+            return texto(f'Saldo pendiente: {dinero(saldo)}', 'aviso' if saldo > 0 else 'ok', fuerte=True)
         return '-'
     get_saldo_venta.short_description = 'Saldo de la Venta'
     
     def get_venta_info(self, obj):
         """Información de la venta con indicador de estado"""
-        estado_color = {
-            'Pagado': '#5a7d6b',
-            'Pendiente': '#c9a227',
-            'Parcial': '#586f7c',
-            'Vencido': '#b85450',
-        }.get(obj.venta.estado_cobranza, '#586f7c')
-        
+        tono = TONO_COBRANZA.get(obj.venta.estado_cobranza, 'neutro')
         return format_html(
-            '{} - {} <span style="color:{}; font-weight:600;">●</span>',
+            '{} - {}{}',
             obj.venta.carga,
             obj.venta.cliente.nombre,
-            estado_color
+            punto(tono, obj.venta.get_estado_cobranza_display()),
         )
     get_venta_info.short_description = 'Venta - Cliente'
     
@@ -3164,8 +3132,8 @@ class PagoVentaAdmin(ImportExportModelAdmin, ModelAdmin):
         """Muestra el saldo pendiente después de este pago"""
         saldo = obj.venta.saldo_pendiente()
         if saldo <= 0:
-            return mark_safe('<span style="color:#5a7d6b; font-weight:600;">✓ Pagado</span>')
-        return format_html('<span style="color:#c9a227;">${}</span>', f'{float(saldo):,.2f}')
+            return insignia('Pagado', 'ok', icono='check')
+        return texto(dinero(saldo), 'aviso', fuerte=True)
     get_saldo_pendiente.short_description = 'Saldo Restante'
     
     def get_comprobante(self, obj):
@@ -3718,37 +3686,30 @@ class SaldoClienteAdmin(ModelAdmin):
     get_monto_original.short_description = 'Monto Original'
     
     def get_saldo_pendiente(self, obj):
-        color = 'red' if obj.saldo_pendiente.amount > 0 else 'green'
-        return format_html(
-            '<span style="color: {}; font-weight: bold;">${}</span>',
-            color, f"{float(obj.saldo_pendiente.amount):,.2f}"
-        )
+        saldo = obj.saldo_pendiente.amount
+        return texto(dinero(saldo), 'riesgo' if saldo > 0 else 'ok', fuerte=True)
     get_saldo_pendiente.short_description = 'Saldo Pendiente'
     
     def get_estado_visual(self, obj):
-        colors = {
-            'P': 'orange',     # Pendiente
-            'PP': 'blue',      # Pago Parcial  
-            'PA': 'green',     # Pagado
-            'V': 'red',        # Vencido
-            'I': 'darkred',    # Incobrable
-            'A': 'purple'      # Anulado
-        }
-        color = colors.get(obj.estado, 'black')
-        return format_html(
-            '<span style="color: {}; font-weight: bold;">{}</span>',
-            color, obj.get_estado_display()
-        )
+        tono = {
+            'P': 'aviso',    # Pendiente
+            'PP': 'info',    # Pago parcial
+            'PA': 'ok',      # Pagado
+            'V': 'riesgo',   # Vencido
+            'I': 'riesgo',   # Incobrable
+            'A': 'neutro',   # Anulado
+        }.get(obj.estado, 'neutro')
+        return insignia(obj.get_estado_display(), tono)
     get_estado_visual.short_description = 'Estado'
     
     def get_dias_vencido(self, obj):
         dias = obj.dias_vencido()
         if dias > 0:
-            return format_html('<span style="color: red; font-weight: bold;">+{}</span>', dias)
+            return texto(f'+{dias}', 'riesgo', fuerte=True)
         elif dias < 0:
-            return format_html('<span style="color: green;">{}</span>', dias)
+            return texto(dias, 'ok')
         else:
-            return 'Vence hoy'
+            return texto('Vence hoy', 'aviso', fuerte=True)
     get_dias_vencido.short_description = 'Días Vencido'
     
     def get_monto_pagado(self, obj):
@@ -3834,49 +3795,31 @@ class AntigüedadSaldoAdmin(ModelAdmin):
     get_cliente_info.short_description = 'Cliente'
     
     def get_total_saldo(self, obj):
-        return format_html(
-            '<span style="font-weight: bold; color: navy;">${}</span>',
-            f"{float(obj.total_saldo.amount):,.2f}"
-        )
+        return format_html('<strong class="erp-tono">{}</strong>', dinero(obj.total_saldo.amount))
     get_total_saldo.short_description = 'Total Saldo'
     
     def get_corriente(self, obj):
-        return format_html(
-            '<span style="color: green;">${}</span>',
-            f"{float(obj.corriente.amount):,.2f}"
-        )
+        return texto(dinero(obj.corriente.amount), 'ok')
     get_corriente.short_description = 'Corriente'
     
     def get_vencido_1(self, obj):
-        return format_html(
-            '<span style="color: orange;">${}</span>',
-            f"{float(obj.vencido_1.amount):,.2f}"
-        )
+        return texto(dinero(obj.vencido_1.amount), 'aviso')
     get_vencido_1.short_description = '1-30 días'
     
     def get_vencido_2(self, obj):
-        return format_html(
-            '<span style="color: red;">${}</span>',
-            f"{float(obj.vencido_2.amount):,.2f}"
-        )
+        return texto(dinero(obj.vencido_2.amount), 'riesgo')
     get_vencido_2.short_description = '31-60 días'
     
     def get_vencido_3(self, obj):
-        return format_html(
-            '<span style="color: darkred; font-weight: bold;">${}</span>',
-            f"{float(obj.vencido_3.amount):,.2f}"
-        )
+        return texto(dinero(obj.vencido_3.amount), 'riesgo', fuerte=True)
     get_vencido_3.short_description = '+60 días'
     
     def get_porcentaje_critico(self, obj):
         """Muestra porcentaje de cartera crítica (>60 días)"""
         if obj.total_saldo.amount > 0:
             pct = (obj.vencido_3.amount / obj.total_saldo.amount) * 100
-            color = 'red' if pct > 25 else 'orange' if pct > 10 else 'green'
-            return format_html(
-                '<span style="color: {}; font-weight: bold;">{:.1f}%</span>',
-                color, pct
-            )
+            tono = 'riesgo' if pct > 25 else 'aviso' if pct > 10 else 'ok'
+            return texto(f'{pct:.1f}%', tono, fuerte=True)
         return '0%'
     get_porcentaje_critico.short_description = '% Crítico'
     
@@ -3937,35 +3880,23 @@ class EstadoCuentaClienteAdmin(ModelAdmin):
     get_cliente_info.short_description = 'Cliente'
     
     def get_saldo_inicial(self, obj):
-        if obj.saldo_inicial.amount == 0:
-            return format_html('<span style="color: gray;">$0.00</span>')
-        color = 'darkorange' if obj.saldo_inicial.amount > 0 else 'green'
-        return format_html(
-            '<span style="color: {}; font-weight: bold;">${}</span>',
-            color, f"{float(obj.saldo_inicial.amount):,.2f}"
-        )
+        saldo = obj.saldo_inicial.amount
+        if saldo == 0:
+            return texto(dinero(0), 'neutro')
+        return texto(dinero(saldo), 'aviso' if saldo > 0 else 'ok', fuerte=True)
     get_saldo_inicial.short_description = 'Saldo Inicial'
 
     def get_total_ventas(self, obj):
-        return format_html(
-            '<span style="color: navy; font-weight: bold;">${}</span>',
-            f"{float(obj.total_ventas.amount):,.2f}"
-        )
+        return format_html('<strong class="erp-tono">{}</strong>', dinero(obj.total_ventas.amount))
     get_total_ventas.short_description = 'Total Ventas'
 
     def get_total_abonos(self, obj):
-        return format_html(
-            '<span style="color: green;">${}</span>',
-            f"{float(obj.total_abonos.amount):,.2f}"
-        )
+        return texto(dinero(obj.total_abonos.amount), 'ok')
     get_total_abonos.short_description = 'Total Abonos'
     
     def get_saldo_final(self, obj):
-        color = 'red' if obj.saldo_final.amount > 0 else 'green'
-        return format_html(
-            '<span style="color: {}; font-weight: bold;">${}</span>',
-            color, f"{float(obj.saldo_final.amount):,.2f}"
-        )
+        saldo = obj.saldo_final.amount
+        return texto(dinero(saldo), 'riesgo' if saldo > 0 else 'ok', fuerte=True)
     get_saldo_final.short_description = 'Saldo Final'
     
     def regenerar_reporte(self, request, queryset):

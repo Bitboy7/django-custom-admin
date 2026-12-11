@@ -6,6 +6,8 @@ from auditoria.models import UserProfile
 from django.contrib.admin import SimpleListFilter
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
+
+from app.admin_estado import insignia
 from django.shortcuts import render
 from django.contrib.auth.forms import AdminPasswordChangeForm, UserChangeForm, UserCreationForm
 from django.contrib.admin import ModelAdmin
@@ -97,20 +99,10 @@ class UserAdmin(BaseUserAdmin, ModelAdmin):
     def get_role(self, obj):
         """Muestra el rol del usuario"""
         role = RoleManager.get_user_role(obj)
+        # El rol es una categoría, no un estado: todos con el mismo tono.
         if role:
-            color_map = {
-                'Administrador': '#dc3545',  # Rojo
-                'Gerente': '#fd7e14',       # Naranja
-                'Contador': '#198754',      # Verde
-                'Vendedor': '#586f7c',      # Azul pizarra
-                'Operador': '#6c757d',      # Gris
-            }
-            color = color_map.get(role, '#6c757d')
-            return format_html(
-                '<span style="color: {}; font-weight: bold;">{}</span>',
-                color, role
-            )
-        return mark_safe('<span style="color: #dc3545;">Sin rol</span>')
+            return insignia(role, 'info')
+        return insignia('Sin rol', 'aviso')
     
     get_role.short_description = 'Rol'
     get_role.admin_order_field = 'groups__name'

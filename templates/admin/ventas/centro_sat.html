@@ -13,6 +13,7 @@
 
 {% block extrahead %}
 {{ block.super }}
+<link rel="stylesheet" href="{% static 'vendor/driverjs/driver.css' %}">
 <link rel="stylesheet" href="{% static 'css/centro-sat.css' %}">
 {% endblock %}
 
@@ -20,10 +21,11 @@
 <div class="csat" id="csat" data-tab="{{ tab }}" data-url-estado="{{ urls.estado }}"
   data-url-solicitar="{{ urls.solicitar }}" data-url-explorar="{{ urls.explorar }}"
   data-url-exportar="{{ urls.exportar }}" data-url-importar="{{ urls.importar }}" data-url-validar="{{ urls.validar }}"
-  data-url-lista69b="{{ urls.lista69b }}" data-puede-solicitar="{{ puede_solicitar|yesno:'1,0' }}">
+  data-url-lista69b="{{ urls.lista69b }}" data-puede-solicitar="{{ puede_solicitar|yesno:'1,0' }}"
+  data-usuario="{{ user.pk }}">
   {% csrf_token %}
 
-  <section class="csat-card csat-head" aria-labelledby="csat-title">
+  <section class="csat-card csat-head" aria-labelledby="csat-title" data-tour="head">
     <div class="csat-head-ico" aria-hidden="true"><i class="fas fa-landmark"></i></div>
     <div class="csat-head-text">
       <h1 class="csat-title" id="csat-title">Centro SAT</h1>
@@ -41,6 +43,9 @@
         {{ firma.mensaje }}
       </span>
       {% endif %}
+      <button type="button" class="csat-chip csat-chip--action" data-csat-tour-start data-tour="ayuda">
+        <i class="fas fa-circle-question" aria-hidden="true"></i> Ver la guía
+      </button>
       <button type="button" class="csat-chip csat-chip--live" data-go-tab="descargar" data-live-chip {% if not solicitudes_en_curso %}hidden{% endif %}>
         <span class="csat-pulse" aria-hidden="true"></span>
         <span data-live-count>{{ solicitudes_en_curso }}</span>&nbsp;<span data-live-label>{% if solicitudes_en_curso == 1 %}descarga en curso{% else %}descargas en curso{% endif %}</span>
@@ -48,7 +53,7 @@
     </div>
   </section>
 
-  <nav class="csat-tabs" role="tablist" aria-label="Servicios del SAT">
+  <nav class="csat-tabs" role="tablist" aria-label="Servicios del SAT" data-tour="tabs">
     <button type="button" role="tab" class="csat-tab" id="tab-descargar" aria-controls="panel-descargar"
       data-tab-btn="descargar">
       <i class="fas fa-cloud-arrow-down" aria-hidden="true"></i> Descargar
@@ -81,7 +86,7 @@
           <p class="csat-help">El SAT entrega lo que pidas en un paquete; no tienes que esperar en esta página.</p>
         </header>
 
-        <div class="csat-field">
+        <div class="csat-field" data-tour="tipo">
           <span class="csat-label" id="lbl-tipo">¿Qué CFDI?</span>
           <div class="csat-seg" role="radiogroup" aria-labelledby="lbl-tipo">
             <label class="csat-seg-opt"><input type="radio" name="tipo" value="emitidos" checked>
@@ -91,7 +96,7 @@
           </div>
         </div>
 
-        <div class="csat-field">
+        <div class="csat-field" data-tour="formato">
           <span class="csat-label" id="lbl-formato">¿Qué necesitas?</span>
           <div class="csat-seg" role="radiogroup" aria-labelledby="lbl-formato">
             <label class="csat-seg-opt"><input type="radio" name="tipo_solicitud" value="CFDI" checked>
@@ -110,7 +115,7 @@
         </div>
 
         <div data-modo="periodo">
-          <div class="csat-field">
+          <div class="csat-field" data-tour="periodo">
             <span class="csat-label" id="lbl-periodo">Periodo</span>
             <div class="csat-atajos" role="group" aria-labelledby="lbl-periodo">
               {% for etiqueta, inicio, fin in atajos %}
@@ -133,7 +138,7 @@
             <p class="csat-error" data-error="fecha_fin" hidden></p>
           </div>
 
-          <div class="csat-field">
+          <div class="csat-field" data-tour="contraparte">
             <label class="csat-label" for="csat-contraparte" data-label-contraparte>Cliente (receptor)</label>
             <input type="text" id="csat-contraparte" name="contraparte" list="csat-contrapartes" autocomplete="off"
               placeholder="Todos, o escribe nombre o RFC">
@@ -186,7 +191,7 @@
 
         <p class="csat-error csat-error--block" data-error="__all__" hidden></p>
 
-        <div class="csat-actions csat-actions--dock">
+        <div class="csat-actions csat-actions--dock" data-tour="enviar">
           <button type="submit" class="csat-btn csat-btn--primary" data-submit {% if not puede_solicitar or not firma.ok %}disabled{% endif %}>
             <span class="csat-btn-spin" aria-hidden="true"></span>
             <i class="fas fa-paper-plane" aria-hidden="true"></i>
@@ -198,7 +203,7 @@
         </div>
       </form>
 
-      <section class="csat-card csat-cola" aria-labelledby="csat-cola-title">
+      <section class="csat-card csat-cola" aria-labelledby="csat-cola-title" data-tour="cola">
         <header class="csat-card-head csat-card-head--row">
           <div>
             <h2 class="csat-h2" id="csat-cola-title">Cola en vivo</h2>
@@ -230,7 +235,7 @@
     hidden>
     <div class="csat-card">
       <div class="csat-progress" data-explorar-progress aria-hidden="true"></div>
-      <form class="csat-filtros" id="csat-filtros" role="search" aria-label="Filtrar CFDI descargados">
+      <form class="csat-filtros" id="csat-filtros" data-tour="filtros" role="search" aria-label="Filtrar CFDI descargados">
         <label class="csat-field csat-field--grow">
           <span class="csat-label">Cliente, proveedor, RFC, folio o UUID</span>
           <span class="csat-search">
@@ -309,7 +314,7 @@
         <input type="hidden" name="cliente" value="">
       </form>
 
-      <div class="csat-resumen-bar" data-explorar-resumen aria-live="polite">
+      <div class="csat-resumen-bar" data-explorar-resumen data-tour="resumen" aria-live="polite">
         <button type="button" class="csat-chip-cliente" data-r-cliente hidden title="Quitar el filtro de cliente">
           <span data-r-cliente-nombre></span>
           <i class="fas fa-xmark" aria-hidden="true"></i>
@@ -354,7 +359,7 @@
   <section class="csat-panel" role="tabpanel" id="panel-validar" aria-labelledby="tab-validar" data-panel="validar"
     hidden>
     <div class="csat-grid csat-grid--even">
-      <form class="csat-card csat-form" id="csat-validar" novalidate>
+      <form class="csat-card csat-form" id="csat-validar" novalidate data-tour="validar">
         <div class="csat-progress" aria-hidden="true"></div>
         <header class="csat-card-head">
           <h2 class="csat-h2">¿Sigue vigente este CFDI?</h2>
@@ -411,7 +416,7 @@
   <section class="csat-panel" role="tabpanel" id="panel-lista69b" aria-labelledby="tab-lista69b" data-panel="lista69b"
     hidden>
     <div class="csat-grid csat-grid--even">
-      <form class="csat-card csat-form" id="csat-69b" novalidate>
+      <form class="csat-card csat-form" id="csat-69b" novalidate data-tour="lista69b">
         <div class="csat-progress" aria-hidden="true"></div>
         <header class="csat-card-head">
           <h2 class="csat-h2">Lista 69-B del SAT</h2>
@@ -462,5 +467,7 @@
 
 {% block extrajs %}
 {{ block.super }}
+<script src="{% static 'vendor/driverjs/driver.js.iife.js' %}" defer></script>
 <script src="{% static 'js/centro-sat.js' %}" defer></script>
+<script src="{% static 'js/centro-sat-tour.js' %}" defer></script>
 {% endblock %}

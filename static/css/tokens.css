@@ -177,16 +177,30 @@
   --sales-table-key-text: var(--charcoal-blue);
   --sales-money: var(--brand-navy-light);
   --sales-money-strong: var(--charcoal-blue);
-  --sales-paid: var(--accent-green);
-  --sales-paid-bg: var(--accent-green-bg);
-  --sales-pending: #9a7a15;
-  --sales-pending-bg: rgba(201, 162, 39, 0.14);
-  --sales-partial: var(--blue-slate);
-  --sales-partial-bg: rgba(88, 111, 124, 0.12);
-  --sales-overdue: var(--accent-red);
-  --sales-overdue-bg: var(--accent-red-bg);
-  --sales-neutral: var(--text-muted);
-  --sales-neutral-bg: var(--surface-hover);
+  /* Tonos de estado de las tablas del admin (app/admin_estado.py,
+     clases .erp-tono / .erp-insignia en tables.css). Texto ≥ 4.5:1
+     sobre la superficie de la tabla en claro y en oscuro. */
+  --estado-ok: #4b7260;
+  --estado-ok-bg: rgba(90, 125, 107, 0.12);
+  --estado-aviso: #86680f;
+  --estado-aviso-bg: rgba(201, 162, 39, 0.16);
+  --estado-info: #4d6572;
+  --estado-info-bg: rgba(88, 111, 124, 0.12);
+  --estado-riesgo: #a4473f;
+  --estado-riesgo-bg: rgba(184, 84, 80, 0.1);
+  --estado-neutro: var(--text-muted);
+  --estado-neutro-bg: var(--surface-hover);
+
+  --sales-paid: var(--estado-ok);
+  --sales-paid-bg: var(--estado-ok-bg);
+  --sales-pending: var(--estado-aviso);
+  --sales-pending-bg: var(--estado-aviso-bg);
+  --sales-partial: var(--estado-info);
+  --sales-partial-bg: var(--estado-info-bg);
+  --sales-overdue: var(--estado-riesgo);
+  --sales-overdue-bg: var(--estado-riesgo-bg);
+  --sales-neutral: var(--estado-neutro);
+  --sales-neutral-bg: var(--estado-neutro-bg);
 
   /* Navbar / topbar — always dark for white icons/text contrast */
   --navbar-bg: var(--sidebar-bg); /* mismo tono que la sidebar: marco único */
@@ -268,6 +282,15 @@
   --sales-money: var(--light-blue);
   --sales-money-strong: #d0e8e7;
   --sales-neutral-bg: rgba(244, 244, 249, 0.08);
+  --estado-ok: #8fbfa8;
+  --estado-ok-bg: rgba(107, 154, 133, 0.16);
+  --estado-aviso: #d9bc55;
+  --estado-aviso-bg: rgba(212, 180, 58, 0.14);
+  --estado-info: #a9c1cc;
+  --estado-info-bg: rgba(154, 197, 195, 0.12);
+  --estado-riesgo: #e3958f;
+  --estado-riesgo-bg: rgba(196, 112, 108, 0.16);
+  --estado-neutro-bg: rgba(244, 244, 249, 0.08);
 
   --accent-amber: #d4b43a;
   --accent-amber-bg: rgba(212, 180, 58, 0.12);
@@ -277,6 +300,42 @@
   --accent-red-bg: rgba(196, 112, 108, 0.12);
   --accent-blue: var(--blue-slate);
   --accent-blue-bg: rgba(88, 111, 124, 0.12);
+}
+
+/* ── Django admin: variables de base.css en modo oscuro ──────────
+   Jazzmin no carga admin/css/dark_mode.css, así que --body-bg y
+   compañía se quedaban en sus valores claros: base.css pinta
+   `tr:nth-child(odd)` con var(--body-bg) y las filas impares de
+   todas las tablas del admin salían blancas. Se mapean a los tokens. */
+html[data-theme="dark"] {
+  --body-bg: var(--surface-card);
+  --darkened-bg: var(--surface-hover);
+  --selected-bg: var(--surface-hover);
+  --selected-row: rgba(154, 197, 195, 0.14);
+  --body-fg: var(--text-primary);
+  --body-quiet-color: var(--text-secondary);
+  --body-medium-color: var(--text-secondary);
+  --body-loud-color: var(--text-primary);
+  --hairline-color: var(--border-default);
+  --border-color: var(--border-strong);
+  --close-button-bg: var(--border-strong);
+  --close-button-hover-bg: var(--blue-slate);
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme]) {
+    --body-bg: var(--surface-card);
+    --darkened-bg: var(--surface-hover);
+    --selected-bg: var(--surface-hover);
+    --selected-row: rgba(154, 197, 195, 0.14);
+    --body-fg: var(--text-primary);
+    --body-quiet-color: var(--text-secondary);
+    --body-medium-color: var(--text-secondary);
+    --body-loud-color: var(--text-primary);
+    --hairline-color: var(--border-default);
+    --border-color: var(--border-strong);
+    --close-button-bg: var(--border-strong);
+    --close-button-hover-bg: var(--blue-slate);
+  }
 }
 
 /* ── Prefers Dark (no-JS auto fallback) ────────────────────────── */
@@ -331,6 +390,15 @@
     --sales-money: var(--light-blue);
     --sales-money-strong: #d0e8e7;
     --sales-neutral-bg: rgba(244, 244, 249, 0.08);
+  --estado-ok: #8fbfa8;
+  --estado-ok-bg: rgba(107, 154, 133, 0.16);
+  --estado-aviso: #d9bc55;
+  --estado-aviso-bg: rgba(212, 180, 58, 0.14);
+  --estado-info: #a9c1cc;
+  --estado-info-bg: rgba(154, 197, 195, 0.12);
+  --estado-riesgo: #e3958f;
+  --estado-riesgo-bg: rgba(196, 112, 108, 0.16);
+  --estado-neutro-bg: rgba(244, 244, 249, 0.08);
     --accent-amber: #d4b43a;
     --accent-amber-bg: rgba(212, 180, 58, 0.12);
     --accent-green: #6b9a85;

@@ -616,6 +616,23 @@ html[data-theme="dark"] body .change-list table {
   background: var(--surface-card, #242b32);
 }
 
+/* Bootstrap/AdminLTE (.table, .table-striped): cada celda lleva
+   background-color var(--bs-table-bg) = --bs-body-bg (blanco) y, en las
+   filas impares, una sombra interior de 9999px que se pinta ENCIMA del
+   background. En oscuro se neutralizan sus variables para que manden
+   los tokens; aplica a todas las tablas del admin. */
+html[data-theme="dark"] .table {
+  --bs-table-bg: transparent;
+  --bs-table-color: var(--text-primary);
+  --bs-table-striped-bg: transparent;
+  --bs-table-striped-color: var(--text-primary);
+  --bs-table-active-bg: rgba(154, 197, 195, 0.12);
+  --bs-table-active-color: var(--text-primary);
+  --bs-table-hover-bg: rgba(154, 197, 195, 0.08);
+  --bs-table-hover-color: var(--text-primary);
+  --bs-table-border-color: var(--border-default);
+}
+
 html[data-theme="dark"] body #result_list tr:nth-child(even) td,
 html[data-theme="dark"] body .results table tr:nth-child(even) td {
   background: var(--surface-hover, #2f3840);
@@ -660,3 +677,56 @@ html[data-theme="dark"] .dataTables_wrapper .dataTables_paginate .paginate_butto
 html[data-theme="dark"] .dataTables_wrapper .dataTables_paginate .paginate_button.disabled {
   opacity: 0.4;
 }
+
+/* ═══════════════════════════════════════════════════════════════
+   ESTADOS EN TABLAS — un solo juego de tonos para todo el admin
+   Se generan con app/admin_estado.py (texto, insignia, punto).
+   Los colores salen de --estado-* (tokens.css), con AA en claro y
+   oscuro; nada de colores en línea en los list_display.
+   ═══════════════════════════════════════════════════════════════ */
+.erp-tono {
+  font-feature-settings: "lnum" 1, "tnum" 1;
+  font-variant-numeric: lining-nums tabular-nums;
+  white-space: nowrap;
+}
+.erp-tono--fuerte { font-weight: 700; }
+
+.erp-insignia {
+  align-items: center;
+  border-radius: var(--radius-full);
+  display: inline-flex;
+  font-size: 0.72rem;
+  font-weight: 700;
+  gap: 0.3rem;
+  line-height: 1;
+  padding: 0.28rem 0.58rem;
+  white-space: nowrap;
+}
+.erp-insignia i { font-size: 0.66rem; }
+
+.erp-punto {
+  border-radius: 50%;
+  display: inline-block;
+  height: 0.5rem;
+  margin-left: 0.35rem;
+  vertical-align: middle;
+  width: 0.5rem;
+}
+
+.erp-tono--ok,     .erp-insignia--ok     { color: var(--estado-ok) !important; }
+.erp-tono--aviso,  .erp-insignia--aviso  { color: var(--estado-aviso) !important; }
+.erp-tono--info,   .erp-insignia--info   { color: var(--estado-info) !important; }
+.erp-tono--riesgo, .erp-insignia--riesgo { color: var(--estado-riesgo) !important; }
+.erp-tono--neutro, .erp-insignia--neutro { color: var(--estado-neutro) !important; }
+
+.erp-insignia--ok     { background: var(--estado-ok-bg); }
+.erp-insignia--aviso  { background: var(--estado-aviso-bg); }
+.erp-insignia--info   { background: var(--estado-info-bg); }
+.erp-insignia--riesgo { background: var(--estado-riesgo-bg); }
+.erp-insignia--neutro { background: var(--estado-neutro-bg); }
+
+.erp-punto--ok     { background: var(--estado-ok); }
+.erp-punto--aviso  { background: var(--estado-aviso); }
+.erp-punto--info   { background: var(--estado-info); }
+.erp-punto--riesgo { background: var(--estado-riesgo); }
+.erp-punto--neutro { background: var(--estado-neutro); }

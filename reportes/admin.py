@@ -22,6 +22,8 @@ from django.utils import timezone
 from django.utils.html import escape, format_html
 from django.utils.safestring import mark_safe
 
+from app.admin_estado import dinero, texto
+
 from .models import ConfiguracionReporte, DestinatarioReporte, ReporteEjecutivo
 
 logger = logging.getLogger(__name__)
@@ -711,16 +713,13 @@ class ReporteEjecutivoAdmin(admin.ModelAdmin):
     total_ventas_fmt.short_description = "Ventas"
 
     def balance_fmt(self, obj):
-        color = "green" if obj.margen_bruto >= 0 else "red"
-        formatted = "${:,.2f}".format(float(obj.margen_bruto))
-        return format_html('<span style="color:{}">{}</span>', color, formatted)
+        return texto(dinero(obj.margen_bruto), "ok" if obj.margen_bruto >= 0 else "riesgo")
 
     balance_fmt.short_description = "Balance"
 
     def margen_pct_fmt(self, obj):
-        color = "green" if obj.margen_porcentaje >= 0 else "red"
-        formatted = "{:.1f}%".format(float(obj.margen_porcentaje))
-        return format_html('<span style="color:{}">{}</span>', color, formatted)
+        tono = "ok" if obj.margen_porcentaje >= 0 else "riesgo"
+        return texto("{:.1f}%".format(float(obj.margen_porcentaje)), tono)
 
     margen_pct_fmt.short_description = "Margen"
 

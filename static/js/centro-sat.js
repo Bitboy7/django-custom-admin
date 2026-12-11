@@ -156,6 +156,15 @@
   });
   window.addEventListener('resize', debounce(function () { moverTinta($('[data-tab-btn][aria-selected="true"]')); }, 120));
 
+  // API mínima para la guía (centro-sat-tour.js).
+  window.CentroSAT = {
+    abrir: function (nombre) { abrir(nombre); },
+    tabActual: function () {
+      var b = $('[data-tab-btn][aria-selected="true"]');
+      return b ? b.dataset.tabBtn : 'descargar';
+    }
+  };
+
   // ── formulario de solicitud ─────────────────────────────────────────
   var form = document.getElementById('csat-form');
   var contraparte = form.querySelector('[name=contraparte]');

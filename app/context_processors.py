@@ -5,7 +5,9 @@ Provee:
   - user_avatar_url    : URL del avatar del usuario autenticado
   - user_initials      : 2 iniciales del nombre (fallback al avatar)
   - user_display_name  : nombre completo o username
+  - sidebar_section_icons : icono de cada sección de la barra lateral
 """
+from django.conf import settings
 
 
 def site_config(request):
@@ -43,4 +45,5 @@ def site_config(request):
         'user_avatar_url': avatar_url,
         'user_initials': user_initials,
         'user_display_name': user_display,
+        'sidebar_section_icons': getattr(settings, 'SIDEBAR_SECTION_ICONS', {}),
     }
