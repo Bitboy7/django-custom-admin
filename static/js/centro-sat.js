@@ -291,30 +291,64 @@
     });
     return html + '</div>';
   }
+  var MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  function fechaHTML(iso) {
+    var p = iso.split('-');
+    return '<time datetime="' + iso + '">' + p[2] + ' ' + MESES[Number(p[1]) - 1] + ' <small>' + p[0] + '</small></time>';
+  }
+  function rutaHTML(s) {
+    if (!s.desde) return '<span>Un CFDI por folio fiscal</span>';
+    if (s.desde === s.hasta) return fechaHTML(s.desde);
+    return fechaHTML(s.desde) + '<span class="csat-ruta-flecha" aria-label="al">→</span>' + fechaHTML(s.hasta);
+  }
+  // El talón dice de un vistazo cómo terminó (o va) la solicitud.
+  function tonoDe(s) {
+    if (s.sello_tono === 'malo') return 'fallo';
+    if (s.estado === 'sin_datos') return 'vacia';
+    return s.activa || s.en_curso ? 'activa' : 'lista';
+  }
+  function talonHTML(s, tono) {
+    var total = s.indexados || s.numero_cfdis;
+    var dato, pie;
+    if (tono === 'fallo') {
+      dato = '<i class="fas fa-xmark" aria-hidden="true"></i>';
+      pie = esc(s.sello);
+    } else if (tono === 'vacia') {
+      dato = '0';
+      pie = 'sin CFDI';
+    } else {
+      dato = total ? numero(total) : '<span class="csat-puntos" aria-hidden="true"><i></i><i></i><i></i></span>';
+      pie = tono === 'activa' ? 'en camino' : 'CFDI';
+    }
+    return '<div class="csat-talon"><span class="csat-talon-dato">' + dato + '</span><span class="csat-talon-pie">' + pie + '</span></div>';
+  }
   function solicitudHTML(s, nueva) {
-    var lado = '';
-    if (s.numero_cfdis || s.indexados) {
-      lado += '<span class="csat-sol-num">' + numero(s.indexados || s.numero_cfdis) + '<small>CFDI</small></span>';
-    }
-    if (s.sello) lado += '<span class="csat-sello csat-sello--' + s.sello_tono + '">' + esc(s.sello) + '</span>';
+    var tono = tonoDe(s);
+    var acciones = '';
     if (s.indexados) {
-      lado += '<span class="csat-sol-acciones">' +
-        '<button type="button" class="csat-link-btn" data-ver-solicitud="' + s.id + '">Ver CFDI</button>' +
-        (s.es_metadata ? '' : '<button type="button" class="csat-link-btn" data-faltan-solicitud="' + s.id + '">Importar faltantes</button>') +
-        '</span>';
+      acciones = '<div class="csat-sol-acciones">' +
+        (s.es_metadata ? '' : '<button type="button" class="csat-accion csat-accion--fuerte" data-faltan-solicitud="' + s.id + '">Importar faltantes</button>') +
+        '<button type="button" class="csat-accion" data-ver-solicitud="' + s.id + '">Ver CFDI</button>' +
+        '</div>';
     }
-    var meta = [s.periodo, s.filtros].filter(Boolean).join(' · ');
-    var cuando = s.en_curso
-      ? (s.verificado ? 'Última revisión ' + hace(s.verificado) : 'Creada ' + hace(s.creado))
-      : 'Creada ' + hace(s.creado);
+    var cuando = s.en_curso && s.verificado ? 'Revisada ' + hace(s.verificado) : 'Creada ' + hace(s.creado);
     var msg = '';
-    if (s.mensaje && (s.sello_tono === 'malo' || s.estado === 'sin_datos')) {
-      msg = '<p class="csat-sol-msg' + (s.sello_tono === 'malo' ? '' : ' csat-sol-msg--info') + '">' + esc(s.mensaje) + '</p>';
+    if (s.estado === 'sin_datos') {
+      // El mensaje del SAT aquí suele ser "Solicitud Aceptada", que confunde.
+      msg = '<p class="csat-sol-msg csat-sol-msg--info">El SAT no encontró comprobantes en esas fechas.</p>';
+    } else if (s.mensaje && tono === 'fallo') {
+      msg = '<p class="csat-sol-msg">' + esc(s.mensaje) + '</p>';
     }
-    return '<li class="csat-sol' + (s.sello_tono === 'malo' ? ' is-final-malo' : '') + (nueva ? ' is-new' : '') + '" data-sol="' + s.id + '">' +
-      '<div><div class="csat-sol-title"><span class="csat-sol-tipo">' + esc(s.tipo) + '</span> · ' + esc(s.estado_texto) + '</div>' +
-      '<div class="csat-sol-meta">' + esc(meta) + ' · ' + esc(cuando) + '</div></div>' +
-      '<div class="csat-sol-side">' + lado + '</div>' + lineaHTML(s) + msg + '</li>';
+    return '<li class="csat-sol csat-sol--' + tono + (nueva ? ' is-new' : '') + '" data-sol="' + s.id + '">' +
+      talonHTML(s, tono) +
+      '<div class="csat-boleta">' +
+        '<div class="csat-sol-top"><span class="csat-sol-title"><span class="csat-sol-tipo">' + esc(s.tipo) + '</span> ' + esc(s.estado_texto) + '</span>' +
+        '<span class="csat-sol-meta">' + esc(cuando) + '</span></div>' +
+        '<div class="csat-ruta">' + rutaHTML(s) + '</div>' +
+        (s.filtros ? '<div class="csat-sol-meta">' + esc(s.filtros) + '</div>' : '') +
+        (tono === 'fallo' || tono === 'activa' ? lineaHTML(s) : '') +
+        msg + acciones +
+      '</div></li>';
   }
   function pintarCola(nuevaId) {
     lista.setAttribute('aria-busy', 'false');

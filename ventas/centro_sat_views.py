@@ -121,6 +121,8 @@ def serializar_solicitud(s: SolicitudDescargaSAT) -> dict:
         'tipo': s.get_tipo_display().split(' (')[0],
         'tipo_clave': s.tipo,
         'periodo': _periodo(s),
+        'desde': None if s.uuid_buscado else s.fecha_inicio.isoformat(),
+        'hasta': None if s.uuid_buscado else s.fecha_fin.isoformat(),
         'filtros': _resumen_filtros(s),
         'estado': s.estado,
         'estado_texto': s.get_estado_display(),

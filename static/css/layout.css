@@ -822,20 +822,26 @@ body .content-wrapper {
 }
 
 /* ── Full-width fixes for all admin pages ─────────────────────── */
+/* `clip` recorta el desborde horizontal sin crear un contenedor de scroll:
+   con `hidden`, <body> pasaba a ser uno (aunque no se desplace) y la barra
+   lateral y la barra superior (position: sticky) dejaban de quedarse fijas. */
 html {
   width: 100%;
   max-width: 100%;
   overflow-x: hidden;
+  overflow-x: clip;
 }
 body {
   width: 100%;
   max-width: 100%;
   overflow-x: hidden;
+  overflow-x: clip;
 }
 body .wrapper {
   width: 100%;
   max-width: 100%;
   overflow-x: hidden;
+  overflow-x: clip;
 }
 body .content-wrapper > .content {
   width: 100%;

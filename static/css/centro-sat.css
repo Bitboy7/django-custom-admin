@@ -8,8 +8,10 @@
  *  Se apoya en tokens.css; tema claro y oscuro.
  * ═══════════════════════════════════════════════════════════════
  */
+@import url("https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap");
 
 .csat {
+  --csat-rotulo: "Barlow Condensed", "Arial Narrow", var(--font-body);
   --csat-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --csat-zebra: #f8f9fc;
   --csat-row-hover: #eef4f4;
@@ -86,23 +88,23 @@ html[data-theme="dark"] .csat-help { color: var(--text-secondary); }
 .csat-head > * { margin-top: 3px; }
 .csat-head-ico {
   flex-shrink: 0;
-  width: 44px; height: 44px;
-  margin: var(--space-5) 0 var(--space-5) var(--space-6);
+  width: 36px; height: 36px;
+  margin: var(--space-3) 0 var(--space-3) var(--space-5);
   border-radius: var(--radius-md);
   display: grid; place-items: center;
   background: var(--csat-ico-bg);
   color: var(--charcoal-blue);
-  font-size: 1.15rem;
+  font-size: 1rem;
 }
 html[data-theme="dark"] .csat-head-ico { color: var(--light-blue); }
-.csat-head-text { flex: 1 1 auto; min-width: 0; padding: var(--space-4) 0; }
-.csat-title { margin: 0; font-size: 1.5rem; font-weight: 800; letter-spacing: -0.02em; color: var(--text-secondary); line-height: 1.15; }
+.csat-head-text { flex: 1 1 auto; min-width: 0; padding: var(--space-3) 0; }
+.csat-title { margin: 0; font-size: 1.25rem; font-weight: 800; letter-spacing: -0.02em; color: var(--text-secondary); line-height: 1.15; }
 html[data-theme="dark"] .csat-title { color: var(--text-primary); }
-.csat-sub { margin: var(--space-1) 0 0; font-size: 0.875rem; color: var(--text-muted); max-width: 72ch; line-height: 1.45; }
+.csat-sub { margin: 0; font-size: 0.8125rem; color: var(--text-muted); max-width: 110ch; line-height: 1.4; }
 html[data-theme="dark"] .csat-sub { color: var(--text-secondary); }
 .csat-head-status {
   display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2);
-  padding: var(--space-4) var(--space-6) var(--space-4) 0;
+  padding: var(--space-3) var(--space-5) var(--space-3) 0;
   max-width: 46%;
 }
 
@@ -337,6 +339,26 @@ html[data-theme="dark"] .csat-hint { color: var(--text-secondary); }
 .csat-actions { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-4); margin-bottom: var(--space-5); }
 .csat-actions--wrap { flex-wrap: wrap; }
 
+/* Barra de envío: se queda pegada al borde inferior de la ventana mientras la
+   tarjeta del formulario siga a la vista; lleva el resumen de lo que se pide. */
+/* AdminLTE da overflow:auto a .app-main; aunque no se desplace, es el
+   contenedor de scroll del que depende `sticky` y la barra nunca se pegaría. */
+html body.layout-fixed .app-main.app-main:has(.csat) { overflow: clip; }
+.csat-card.csat-form { overflow: clip; }
+.csat-form > .csat-actions.csat-actions--dock {
+  position: sticky; bottom: 0; z-index: 5;
+  margin: var(--space-4) 0 0; padding: var(--space-3) var(--space-5);
+  background: var(--surface-card);
+  border-top: 1px solid var(--border-default);
+  box-shadow: 0 -8px 14px -10px rgba(0, 0, 0, 0.28);
+}
+.csat-actions--dock .csat-btn { flex-shrink: 0; }
+.csat-actions--dock .csat-resumen {
+  flex: 1 1 auto; min-width: 0; margin: 0; padding: 0;
+  background: none; border: 0; border-radius: 0;
+  font-size: 0.8rem; line-height: 1.35;
+}
+
 /* ── Botones ──────────────────────────────────────────────────── */
 .csat-btn {
   position: relative;
@@ -401,29 +423,117 @@ html[data-theme="dark"] .csat-chip-cliente { color: var(--light-blue); }
   padding: 0.3rem 0.65rem; border-radius: var(--radius-full);
   white-space: nowrap;
 }
-.csat-cola-list { list-style: none; margin: 0; padding: var(--space-2) var(--space-5) var(--space-3); }
+.csat-cola-list {
+  list-style: none; margin: 0;
+  display: flex; flex-direction: column; gap: 0.75rem;
+  padding: var(--space-2) var(--space-5) var(--space-4);
+}
+
+/* Cada solicitud es una boleta: talón con el dato grande + cuerpo, separados
+   por una línea perforada con dos muescas. */
 .csat-sol {
+  --csat-talon: 7rem;
+  --talon-bg: var(--charcoal-blue);
+  --talon-fg: #ffffff;
+  --talon-sub: #b8dbd9;
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.35rem var(--space-4);
-  padding: var(--space-4) 0;
-  border-bottom: 1px solid var(--border-default);
+  grid-template-columns: var(--csat-talon) minmax(0, 1fr);
+  border: 1px solid var(--border-default);
+  border-radius: 10px;
+  background: var(--surface-card);
+  /* las muescas recortan de verdad la boleta */
+  -webkit-mask:
+    radial-gradient(circle 7px at var(--csat-talon) 0, #0000 98%, #000) top / 100% 51% no-repeat,
+    radial-gradient(circle 7px at var(--csat-talon) 100%, #0000 98%, #000) bottom / 100% 51% no-repeat;
+          mask:
+    radial-gradient(circle 7px at var(--csat-talon) 0, #0000 98%, #000) top / 100% 51% no-repeat,
+    radial-gradient(circle 7px at var(--csat-talon) 100%, #0000 98%, #000) bottom / 100% 51% no-repeat;
 }
-.csat-sol:last-child { border-bottom: 0; }
+html[data-theme="dark"] .csat-sol { --talon-bg: #3b5866; }
 .csat-sol.is-new { animation: csat-new 900ms var(--csat-ease); }
-@keyframes csat-new { 0% { background: var(--csat-ok-bg); } 100% { background: transparent; } }
-.csat-sol-title { font-size: 0.9rem; font-weight: 700; color: var(--text-primary); }
-.csat-sol-title .csat-sol-tipo { color: var(--text-secondary); }
+@keyframes csat-new { 0% { background: var(--csat-ok-bg); } 100% { background: var(--surface-card); } }
+
+.csat-talon {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem;
+  padding: var(--space-3) var(--space-2);
+  border-radius: 9px 0 0 9px;
+  border-right: 2px dashed var(--surface-card);
+  background: var(--talon-bg);
+  color: var(--talon-fg);
+  text-align: center;
+}
+.csat-talon-dato {
+  font-family: var(--csat-rotulo);
+  font-size: 2.35rem; font-weight: 700; line-height: 1;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.csat-talon-pie {
+  font-family: var(--csat-rotulo);
+  font-size: 0.95rem; font-weight: 500; line-height: 1.1;
+  color: var(--talon-sub);
+}
+
+/* En camino: franjas que avanzan, como una banda de empaque */
+.csat-sol--activa { --talon-bg: #cfe7e5; --talon-fg: #1f3a43; --talon-sub: #24434a; }
+html[data-theme="dark"] .csat-sol--activa { --talon-bg: #2c4a4e; --talon-fg: #e4f4f2; --talon-sub: #bfe2df; }
+.csat-sol--activa .csat-talon {
+  background-image: repeating-linear-gradient(-45deg, rgba(95, 158, 154, 0.22) 0 8px, transparent 8px 16px);
+  background-size: 22.63px 22.63px;
+  animation: csat-banda 1.4s linear infinite;
+}
+@keyframes csat-banda { to { background-position: 22.63px 0; } }
+.csat-puntos { display: inline-flex; gap: 5px; height: 2.35rem; align-items: center; }
+.csat-puntos i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: csat-punto 1.2s ease-in-out infinite; }
+.csat-puntos i:nth-child(2) { animation-delay: 0.15s; }
+.csat-puntos i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes csat-punto { 0%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
+
+/* Sin CFDI: talón en blanco, rayado, con el cero solo en contorno */
+.csat-sol--vacia { --talon-bg: var(--surface-card); --talon-fg: var(--text-secondary); --talon-sub: var(--text-secondary); }
+html[data-theme="dark"] .csat-sol--vacia { --talon-bg: var(--surface-card); }
+.csat-sol--vacia .csat-talon {
+  background-image: repeating-linear-gradient(-45deg, var(--csat-line) 0 1px, transparent 1px 7px);
+  border-right-color: var(--csat-line);
+}
+.csat-sol--vacia .csat-talon-dato { color: var(--surface-card); -webkit-text-stroke: 2px var(--text-secondary); font-size: 2.8rem; }
+.csat-sol--vacia .csat-talon-pie { background: var(--surface-card); padding: 0 0.35rem; border-radius: 3px; }
+
+.csat-sol--fallo { --talon-bg: #96403c; --talon-fg: #ffffff; --talon-sub: #ffe3e1; }
+html[data-theme="dark"] .csat-sol--fallo { --talon-bg: #7d3a37; }
+
+.csat-boleta { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; padding: var(--space-3) var(--space-4) var(--space-3) var(--space-5); }
+.csat-sol-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--space-3); }
+.csat-sol-title { font-size: 0.8rem; font-weight: 600; color: var(--text-secondary); }
+.csat-sol-tipo { font-weight: 800; color: var(--text-primary); margin-right: 0.35rem; }
 .csat-sol-meta { font-size: 0.75rem; color: var(--text-muted); }
 html[data-theme="dark"] .csat-sol-meta { color: var(--text-secondary); }
-.csat-sol-side { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 0.3rem; }
-.csat-sol-num { font-size: 1.05rem; font-weight: 800; color: var(--text-secondary); line-height: 1; }
-html[data-theme="dark"] .csat-sol-num { color: var(--text-primary); }
-.csat-sol-num small { font-size: 0.7rem; font-weight: 600; color: var(--text-muted); margin-left: 0.2rem; }
-.csat-sol-acciones { display: flex; gap: 0.5rem; }
-.csat-sol-msg { grid-column: 1 / -1; margin: 0; font-size: 0.78rem; color: var(--csat-bad-fg); }
-.csat-sol-msg--info { color: var(--text-muted); }
+
+/* El periodo es el titular de la boleta */
+.csat-ruta {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.6rem;
+  font-family: var(--csat-rotulo);
+  font-size: 1.6rem; font-weight: 600; line-height: 1.15;
+  font-variant-numeric: tabular-nums lining-nums;
+  color: var(--text-primary);
+}
+.csat-ruta small { font-size: 1rem; font-weight: 500; color: var(--text-muted); }
+html[data-theme="dark"] .csat-ruta small { color: var(--text-secondary); }
+.csat-ruta-flecha { font-family: var(--font-body); font-size: 1rem; color: var(--csat-station-done); }
+
+.csat-sol-acciones { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.45rem; }
+.csat-accion {
+  min-height: 32px; padding: 0.25rem 0.8rem;
+  border: 1px solid var(--border-strong); border-radius: 6px;
+  background: transparent; color: var(--text-primary);
+  font-size: 0.78rem; font-weight: 700; cursor: pointer;
+  transition: background var(--duration-fast) var(--csat-ease), border-color var(--duration-fast) var(--csat-ease);
+}
+.csat-accion:hover { background: var(--csat-ok-bg); border-color: var(--csat-station-done); }
+.csat-accion--fuerte { background: var(--csat-ok-bg); border-color: transparent; color: var(--csat-ok-fg); }
+.csat-accion:focus-visible { outline: 2px solid var(--csat-station); outline-offset: 2px; }
+.csat-sol-msg { margin: 0.25rem 0 0; font-size: 0.78rem; color: var(--csat-bad-fg); }
+.csat-sol-msg--info { color: var(--text-secondary); }
 
 .csat-linea {
   grid-column: 1 / -1;
@@ -466,19 +576,6 @@ html[data-theme="dark"] .csat-est-label { color: var(--text-secondary); }
 .csat-linea.is-stopped::after { background: var(--blue-slate); }
 .csat-linea.is-failed .csat-est.is-current .csat-est-dot { border-color: var(--accent-red); background: var(--accent-red); }
 
-/* Sello de estado final: queda sobre la fila, no desaparece */
-.csat-sello {
-  display: inline-block;
-  padding: 0.15rem 0.55rem;
-  border: 2px solid currentColor; border-radius: 4px;
-  font-size: 0.68rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase;
-  transform: rotate(-3deg);
-  opacity: 0.88;
-}
-.csat-sello--malo { color: var(--csat-bad-fg); }
-.csat-sello--neutro { color: var(--blue-slate); }
-.csat-sol.is-final-malo .csat-sol-title, .csat-sol.is-final-malo .csat-linea { opacity: 0.72; }
-
 .csat-cola-foot {
   display: flex; gap: 0.55rem; align-items: flex-start;
   padding: var(--space-3) var(--space-5) var(--space-4);
@@ -490,6 +587,7 @@ html[data-theme="dark"] .csat-cola-foot { color: var(--text-secondary); }
 .csat-cola-foot i { margin-top: 0.15rem; color: var(--blue-slate); }
 
 /* Esqueletos */
+.csat-sol--skeleton { display: flex; flex-direction: column; padding: var(--space-4); -webkit-mask: none; mask: none; }
 .csat-skel {
   display: block; height: 0.8rem; border-radius: 4px;
   background: linear-gradient(90deg, var(--csat-zebra) 0%, var(--csat-line) 50%, var(--csat-zebra) 100%);
@@ -745,11 +843,14 @@ html[data-theme="dark"] .csat-datos dt { color: var(--text-secondary); }
   .csat-form > [data-modo], .csat-form > .csat-resumen, .csat-form > .csat-actions, .csat-form > .csat-error--block,
   .csat-form > .csat-hint, .csat-form > details, .csat-form > .csat-error { margin-left: var(--space-4); margin-right: var(--space-4); }
   .csat-seg, .csat-row, .csat-row--3, .csat-mas-grid { grid-template-columns: 1fr; }
-  .csat-sol { grid-template-columns: 1fr; }
-  .csat-sol-side { align-items: flex-start; text-align: left; flex-direction: row; flex-wrap: wrap; }
+  .csat-sol { --csat-talon: 5rem; }
+  .csat-talon-dato { font-size: 1.7rem; }
+  .csat-boleta { padding-left: var(--space-4); }
+  .csat-ruta { font-size: 1.25rem; }
   .csat-est-label { font-size: 0.62rem; }
   .csat-field--grow { flex-basis: 100%; }
   .csat-actions .csat-btn { flex: 1 1 auto; }
+  .csat-form > .csat-actions.csat-actions--dock { margin: var(--space-4) 0 0; padding: var(--space-3) var(--space-4); flex-wrap: wrap; }
   .csat-bulk { margin-left: var(--space-4); margin-right: var(--space-4); }
   .csat-toasts { right: 0.75rem; left: 0.75rem; width: auto; bottom: 5.5rem; }
 }
