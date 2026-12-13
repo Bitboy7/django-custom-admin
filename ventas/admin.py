@@ -1,4 +1,5 @@
 import re
+import zipfile
 from django.contrib import admin
 from django.contrib.admin import ModelAdmin
 from django.contrib.admin.filters import SimpleListFilter
@@ -36,6 +37,8 @@ from django.http import (
 from django.shortcuts import render, redirect
 from django.urls import path, reverse
 from django.utils.safestring import mark_safe
+
+from app.admin_estado import dinero, insignia, punto, texto
 from django.db import models
 from django.db.models import Sum, Count, Avg, Q, F, Case, When, Value
 from django.db.models.functions import Extract, TruncMonth, TruncDay, Coalesce
@@ -47,7 +50,9 @@ from djmoney.money import Money
 import json
 from django.contrib import messages
 from django.template.response import TemplateResponse
+from .cfdi_parser import MAX_XML_BYTES
 from .services.metrics_service import CuentasPorCobrarMetrics
+from .services.sat_descarga_service import MAX_ARCHIVOS_POR_PAQUETE, MAX_BYTES_DESCOMPRIMIDOS
 from .services.cache_service import CuentasPorCobrarCache
 from django.utils.html import format_html
 
@@ -88,12 +93,20 @@ def _extraer_archivos(archivos):
         nombre = f.name.lower()
         if nombre.endswith('.zip'):
             with zipfile.ZipFile(io.BytesIO(f.read())) as zf:
-                for info in zf.infolist():
-                    if info.is_dir():
-                        continue
-                    ext = info.filename.lower().rsplit('.', 1)[-1] if '.' in info.filename else ''
-                    if ext in ('xml', 'pdf'):
-                        extraidos.append((info.filename, zf.read(info), ext))
+                # Protección contra ZIP bombs: se valida lo declarado antes de descomprimir.
+                utiles = [
+                    i for i in zf.infolist()
+                    if not i.is_dir() and i.filename.lower().rsplit('.', 1)[-1] in ('xml', 'pdf')
+                ]
+                if len(utiles) > MAX_ARCHIVOS_POR_PAQUETE:
+                    raise ValueError(f'"{f.name}" contiene demasiados archivos.')
+                if sum(i.file_size for i in utiles) > MAX_BYTES_DESCOMPRIMIDOS:
+                    raise ValueError(f'"{f.name}" es demasiado grande al descomprimirse.')
+                for info in utiles:
+                    ext = info.filename.lower().rsplit('.', 1)[-1]
+                    if ext == 'xml' and info.file_size > MAX_XML_BYTES:
+                        raise ValueError(f'{info.filename} excede el tamaño máximo de un CFDI.')
+                    extraidos.append((info.filename, zf.read(info), ext))
         else:
             ext = nombre.rsplit('.', 1)[-1] if '.' in nombre else ''
             if ext in ('xml', 'pdf'):
@@ -318,8 +331,11 @@ class ClienteResource(resources.ModelResource):
             row['id'] = next_id
         
 
+from .cuadre_sat_views import CuadreSATMixin  # noqa: E402
+
+
 @admin.register(Cliente)
-class ClienteAdmin(ImportExportModelAdmin, ModelAdmin):
+class ClienteAdmin(CuadreSATMixin, ImportExportModelAdmin, ModelAdmin):
     resource_class = ClienteResource
     import_form_class = ImportForm
     export_form_class = ExportForm
@@ -369,20 +385,12 @@ class ClienteAdmin(ImportExportModelAdmin, ModelAdmin):
         if obj.tipo_cliente == 'Contado':
             return 'N/A'
         disponible = obj.credito_disponible()
-        color = 'green' if disponible > 0 else 'red'
-        return format_html(
-            '<span style="color: {}">${}</span>',
-            color, f"{float(disponible):,.2f}"
-        )
+        return texto(dinero(disponible), 'ok' if disponible > 0 else 'riesgo')
     get_credito_disponible.short_description = 'Crédito Disponible'
 
     def get_saldo_conciliado(self, obj):
         saldo = obj.saldo_conciliado()
-        color = 'red' if saldo > 0 else 'green'
-        return format_html(
-            '<span style="color: {}">${}</span>',
-            color, f"{saldo:,.2f}"
-        )
+        return texto(dinero(saldo), 'riesgo' if saldo > 0 else 'ok')
     get_saldo_conciliado.short_description = 'Saldo CFDI (conciliado)'
 
     def get_urls(self):
@@ -465,8 +473,12 @@ class ClienteAdmin(ImportExportModelAdmin, ModelAdmin):
         from .services.conciliacion_service import (
             conciliacion_global,
             filtrar_filas_conciliacion,
+            fila_tiene_movimiento,
             monedas_disponibles_conciliacion,
+            ordenar_filas_conciliacion,
+            totales_conciliacion,
         )
+        from .services.cuadre_sat_service import brecha_sat as brecha_sat_conciliacion
 
         def _parse(valor):
             if not valor:
@@ -484,13 +496,17 @@ class ClienteAdmin(ImportExportModelAdmin, ModelAdmin):
 
         inicio_raw = request.GET.get('fecha_inicio', '')
         fin_raw = request.GET.get('fecha_fin', '')
-        cliente_raw = request.GET.get('cliente_id', '')
+        selected_cliente_ids = []
+        for valor in request.GET.getlist('cliente_id'):
+            cliente_pk = _parse_id(valor)
+            if cliente_pk and cliente_pk not in selected_cliente_ids:
+                selected_cliente_ids.append(cliente_pk)
         sucursal_raw = request.GET.get('sucursal_id', '')
         selected_sucursal_id = _parse_id(sucursal_raw)
         filas_completas = conciliacion_global(
             fecha_inicio=_parse(inicio_raw),
             fecha_fin=_parse(fin_raw),
-            cliente_id=_parse_id(cliente_raw),
+            cliente_ids=selected_cliente_ids,
             sucursal_id=selected_sucursal_id,
         )
         monedas = monedas_disponibles_conciliacion(filas_completas)
@@ -511,10 +527,23 @@ class ClienteAdmin(ImportExportModelAdmin, ModelAdmin):
             estado_saldo_raw if estado_saldo_raw in estado_saldo_valido else ''
         )
 
+        # Cuadre contra el SAT: CFDI emitidos vigentes que no están en el
+        # sistema. Se adjunta a cada fila (no altera saldos ni la caché).
+        brecha_sat = brecha_sat_conciliacion(
+            fecha_inicio=_parse(inicio_raw),
+            fecha_fin=_parse(fin_raw),
+            cliente_ids=selected_cliente_ids,
+        )
+        filas_completas = [
+            {**fila, 'sat': brecha_sat['por_cliente'].get(fila['cliente'].pk)}
+            for fila in filas_completas
+        ]
+
         incidencia_choices = [
             ('any', 'Cualquier incidencia'),
             ('cobro_sin_cfdi', 'Cobros sin CFDI vinculado'),
             ('cfdi_sin_venta', 'CFDI sin venta asociada'),
+            ('falta_sat', 'CFDI del SAT sin cargar'),
         ]
         incidencia_valida = {value for value, _label in incidencia_choices}
         incidencia_raw = request.GET.get('incidencia', '')
@@ -528,21 +557,53 @@ class ClienteAdmin(ImportExportModelAdmin, ModelAdmin):
             estado_saldo=selected_estado_saldo,
             incidencia=selected_incidencia,
         )
+        # Los clientes sin movimiento estorban: se ocultan salvo que se pida verlos
+        # o que el usuario haya elegido clientes concretos.
+        mostrar_vacios = request.GET.get('vacios') == '1'
+        ocultos = 0
+        if not mostrar_vacios and not selected_cliente_ids:
+            con_movimiento = [f for f in filas if fila_tiene_movimiento(f)]
+            ocultos = len(filas) - len(con_movimiento)
+            filas = con_movimiento
+        orden_raw = request.GET.get('orden', '')
+        filas = ordenar_filas_conciliacion(filas, orden_raw, selected_moneda)
+        totales = totales_conciliacion(filas)
+        # Cada encabezado ordenable apunta al orden siguiente conservando los filtros.
+        base_query = request.GET.copy()
+        base_query.pop('orden', None)
+        orden_columna = orden_raw.lstrip('-')
+        orden_urls = {}
+        orden_aria = {}
+        for columna in ('cliente', 'facturado', 'saldo', 'sat'):
+            if orden_columna == columna:
+                natural_desc = columna != 'cliente'
+                desc = natural_desc != orden_raw.startswith('-')
+                orden_aria[columna] = 'descending' if desc else 'ascending'
+            else:
+                orden_aria[columna] = 'none'
+            siguiente = f'-{columna}' if orden_raw == columna else columna
+            consulta = base_query.copy()
+            consulta['orden'] = siguiente
+            orden_urls[columna] = '?' + consulta.urlencode()
         filtros_activos = any((
             inicio_raw,
             fin_raw,
-            cliente_raw,
+            selected_cliente_ids,
             selected_sucursal_id,
             selected_moneda,
             selected_estado_saldo,
             selected_incidencia,
+            mostrar_vacios,
+            orden_raw,
         ))
         clientes = Cliente.objects.filter(activo=True).order_by('nombre')
         sucursales = Sucursal.objects.all().order_by('nombre')
         filtros_texto = []
-        cliente_sel = next((c for c in clientes if str(c.id) == cliente_raw), None)
-        if cliente_sel:
-            filtros_texto.append(('Cliente', cliente_sel.nombre))
+        clientes_sel = [c.nombre for c in clientes if c.id in selected_cliente_ids]
+        if len(clientes_sel) == 1:
+            filtros_texto.append(('Cliente', clientes_sel[0]))
+        elif clientes_sel:
+            filtros_texto.append((f'Clientes ({len(clientes_sel)})', ', '.join(clientes_sel)))
         sucursal_sel = next((x for x in sucursales if x.id == selected_sucursal_id), None)
         if sucursal_sel:
             filtros_texto.append(('Sucursal', sucursal_sel.nombre))
@@ -554,14 +615,23 @@ class ClienteAdmin(ImportExportModelAdmin, ModelAdmin):
             filtros_texto.append(('Estado del saldo', dict(estado_saldo_choices)[selected_estado_saldo]))
         if selected_incidencia:
             filtros_texto.append(('Incidencias', dict(incidencia_choices)[selected_incidencia]))
+        if not mostrar_vacios and ocultos:
+            filtros_texto.append(('Clientes sin movimiento', f'{ocultos} ocultos'))
         return dict(
             filas=filas,
+            totales=totales,
+            ocultos=ocultos,
+            mostrar_vacios=mostrar_vacios,
+            orden=orden_raw,
+            orden_columna=orden_columna,
+            orden_urls=orden_urls,
+            orden_aria=orden_aria,
             filtros_texto=filtros_texto,
             export_query=request.GET.urlencode(),
             fecha_inicio=inicio_raw,
             fecha_fin=fin_raw,
             clientes=clientes,
-            selected_cliente_id=cliente_raw,
+            selected_cliente_ids=selected_cliente_ids,
             sucursales=sucursales,
             selected_sucursal_id=sucursal_raw,
             monedas=monedas,
@@ -572,6 +642,10 @@ class ClienteAdmin(ImportExportModelAdmin, ModelAdmin):
             selected_incidencia=selected_incidencia,
             filtros_activos=filtros_activos,
             filtro_sucursal_activo=bool(selected_sucursal_id),
+            brecha_sat=brecha_sat,
+            centro_sat_url=reverse('admin:ventas_solicituddescargasat_centro'),
+            cuadre_sat_url=reverse('admin:ventas_cliente_cuadre_sat'),
+            puede_cuadrar_sat=request.user.has_perm('ventas.view_solicituddescargasat'),
         )
     
     def reporte_cliente_completo(self, request, client_id):
@@ -696,10 +770,11 @@ class VentasAdmin(ModelAdmin):
         css = {'all': ('css/pagoventa_modal.css',)}
     
     list_display = (
-        'fecha_salida_manifiesto', 'carga', 'get_cliente_info', 'get_monto_formateado', 
-        'modalidad_pago', 'get_estado_cobranza', 'get_dias_vencimiento', 
+        'id', 'get_fecha_emision', 'carga', 'get_cliente_info', 'get_monto_formateado',
+        'modalidad_pago', 'get_estado_cobranza', 'get_dias_vencimiento',
         'tipo_venta', 'get_mercado_destino', 'get_saldo_pendiente'
     )
+    list_display_links = ('id',)
     
     list_filter = (
         VencimientoFilter, MontoVentaFilter, 'tipo_registro', 'modalidad_pago', 'estado_cobranza',
@@ -1084,27 +1159,13 @@ class VentasAdmin(ModelAdmin):
 
                 es_servicio = subtipo == 'ingreso_servicio'
 
-                # Try to find best client match against receptor nombre
+                # Cliente por RFC / registro fiscal o razón social completa. No se
+                # adivina por palabras sueltas: un cliente equivocado
+                # preseleccionado se importaría sin que nadie lo note.
+                from .services.cfdi_import_service import match_cliente
                 receptor_nombre = parsed.get('_receptor_nombre', '')
-                cliente_inicial = None
-                cliente_sugerido_nombre = ''
-                if receptor_nombre:
-                    # 1) Exact full-name match (case-insensitive)
-                    qs = Cliente.objects.filter(nombre__iexact=receptor_nombre, activo=True)
-                    if qs.exists():
-                        cliente_inicial = qs.first()
-                    else:
-                        # 2) Try each significant word (len > 3) from receptor against DB names
-                        words = [w for w in receptor_nombre.split() if len(w) > 3]
-                        for word in words:
-                            qs = Cliente.objects.filter(nombre__icontains=word, activo=True)
-                            if qs.count() == 1:
-                                cliente_inicial = qs.first()
-                                break
-                            elif qs.exists():
-                                cliente_inicial = qs.first()
-                                # keep searching for a more specific match
-                    cliente_sugerido_nombre = receptor_nombre
+                cliente_inicial = match_cliente(parsed)
+                cliente_sugerido_nombre = receptor_nombre or ''
 
                 # Detect product by scanning DB varieties against the CFDI description
                 descripcion_cfdi = parsed.get('descripcion', '')
@@ -1241,12 +1302,14 @@ class VentasAdmin(ModelAdmin):
                 except Exception as exc:
                     errores_preparacion[i] = str(exc)
 
+            # Los anticipos van primero: una venta con TipoRelacion 07 consume
+            # el anticipo que relaciona, que debe existir ya en el sistema.
             prioridad_cfdi = {
-                'venta_nacional': 0,
-                'venta_exportacion': 0,
-                'ingreso_servicio': 0,
-                'ingreso_mixto': 0,
-                'remanente_anticipo': 1,
+                'remanente_anticipo': 0,
+                'venta_nacional': 1,
+                'venta_exportacion': 1,
+                'ingreso_servicio': 1,
+                'ingreso_mixto': 1,
                 'nota_cargo': 2,
                 'nota_credito': 2,
                 'recibo_pago': 3,
@@ -1411,26 +1474,48 @@ class VentasAdmin(ModelAdmin):
             return TemplateResponse(request, 'admin/ventas/importar_cfdi_masivo.html', context)
 
         # ── Step 1 → parse XMLs ───────────────────────────────────────────
-        if request.method == 'POST' and request.POST.get('_step') == 'upload':
+        # Un paquete de la Descarga Masiva del SAT entra por GET (?paquete_sat=<id>)
+        # y sigue el mismo flujo de revisión que un ZIP subido a mano.
+        paquete_sat = request.GET.get('paquete_sat') if request.method == 'GET' else None
+        seleccion_sat = request.GET.get('sat_seleccion') if request.method == 'GET' else None
+        if paquete_sat or seleccion_sat or (request.method == 'POST' and request.POST.get('_step') == 'upload'):
             import os
             import tempfile
             import uuid as uuid_mod
 
-            archivos = request.FILES.getlist('archivos')
             errores_upload = []
-            archivos_validos = []
-            for f in archivos:
-                error = _validar_archivo_cfdi(f)
-                if error:
-                    errores_upload.append(error)
-                else:
-                    archivos_validos.append(f)
+            extraidos = None
+            if paquete_sat or seleccion_sat:
+                from .services import sat_descarga_service
+                if not request.user.has_perm('ventas.view_solicituddescargasat'):
+                    raise PermissionDenied
+                try:
+                    if seleccion_sat:
+                        from .centro_sat_views import archivos_de_seleccion
+                        extraidos = archivos_de_seleccion(seleccion_sat, request)
+                    else:
+                        extraidos = sat_descarga_service.archivos_de_paquete(int(paquete_sat))
+                    if not extraidos:
+                        errores_upload.append('La selección no tiene XML para importar.')
+                except (ValueError, sat_descarga_service.DescargaSATError) as exc:
+                    errores_upload.append(str(exc) if not isinstance(exc, ValueError) else 'Paquete inválido.')
+            else:
+                archivos_validos = []
+                for f in request.FILES.getlist('archivos'):
+                    error = _validar_archivo_cfdi(f)
+                    if error:
+                        errores_upload.append(error)
+                    else:
+                        archivos_validos.append(f)
+                if not archivos_validos and not errores_upload:
+                    errores_upload.append('Debes seleccionar al menos un archivo.')
+                if not errores_upload:
+                    try:
+                        extraidos = _extraer_archivos(archivos_validos)
+                    except (ValueError, zipfile.BadZipFile) as exc:
+                        errores_upload.append(str(exc) or 'ZIP inválido.')
 
-            if not archivos_validos and not errores_upload:
-                errores_upload.append('Debes seleccionar al menos un archivo.')
-
-            if not errores_upload and archivos_validos:
-                extraidos = _extraer_archivos(archivos_validos)
+            if not errores_upload and extraidos is not None:
                 xmls = [(n, b) for n, b, e in extraidos if e == 'xml']
                 pdfs = [(n, b) for n, b, e in extraidos if e == 'pdf']
 
@@ -1617,6 +1702,10 @@ class VentasAdmin(ModelAdmin):
         )
     get_cliente_info.short_description = 'Cliente & Riesgo'
     
+    @admin.display(description='Fecha emisión', ordering='fecha_salida_manifiesto')
+    def get_fecha_emision(self, obj):
+        return obj.fecha_salida_manifiesto
+
     def get_monto_formateado(self, obj):
         """Monto con formato mejorado"""
         money_class = 'sales-money--cash' if obj.modalidad_pago == 'Contado' else 'sales-money--credit'
@@ -2904,36 +2993,15 @@ class VentasAdmin(ModelAdmin):
         """Vista de exportación con opciones avanzadas"""
         return redirect('admin:ventas_ventas_changelist')
     
-    def get_estado_cobranza(self, obj):
-        colors = {
-            'Pagado': 'green',
-            'Pendiente': 'orange', 
-            'Parcial': 'blue',
-            'Vencido': 'red',
-            'Incobrable': 'darkred'
-        }
-        color = colors.get(obj.estado_cobranza, 'black')
-        return format_html(
-            '<span style="color: {}; font-weight: bold;">{}</span>',
-            color, obj.get_estado_cobranza_display()
-        )
-    get_estado_cobranza.short_description = 'Estado Cobranza'
-    
-    def get_dias_vencimiento(self, obj):
-        if obj.modalidad_pago == 'Contado':
-            return '-'
-        dias = obj.dias_vencido()
-        if dias > 0:
-            return format_html('<span style="color: red;">+{} días</span>', dias)
-        elif dias < 0:
-            return format_html('<span style="color: green;">{} días</span>', abs(dias))
-        else:
-            return 'Vence hoy'
-    get_dias_vencimiento.short_description = 'Vencimiento'
-    
-    def get_mercado_destino(self, obj):
-        return obj.mercado_destino.nombre if obj.mercado_destino else obj.tipo_venta
-    get_mercado_destino.short_description = 'Mercado'
+
+# Tono por estado de cobranza de una venta (app/admin_estado.py)
+TONO_COBRANZA = {
+    'Pagado': 'ok',
+    'Pendiente': 'aviso',
+    'Parcial': 'info',
+    'Vencido': 'riesgo',
+    'Incobrable': 'riesgo',
+}
 
 # Administración para PagoVenta
 class PagoVentaResource(resources.ModelResource):
@@ -3045,28 +3113,18 @@ class PagoVentaAdmin(ImportExportModelAdmin, ModelAdmin):
         """Muestra el saldo pendiente de la venta"""
         if obj and obj.venta:
             saldo = obj.venta.saldo_pendiente()
-            color = '#5a7d6b' if saldo > 0 else '#586f7c'
-            return format_html(
-                '<strong style="color:{}">Saldo pendiente: ${}</strong>',
-                color, f'{float(saldo):,.2f}'
-            )
+            return texto(f'Saldo pendiente: {dinero(saldo)}', 'aviso' if saldo > 0 else 'ok', fuerte=True)
         return '-'
     get_saldo_venta.short_description = 'Saldo de la Venta'
     
     def get_venta_info(self, obj):
         """Información de la venta con indicador de estado"""
-        estado_color = {
-            'Pagado': '#5a7d6b',
-            'Pendiente': '#c9a227',
-            'Parcial': '#586f7c',
-            'Vencido': '#b85450',
-        }.get(obj.venta.estado_cobranza, '#586f7c')
-        
+        tono = TONO_COBRANZA.get(obj.venta.estado_cobranza, 'neutro')
         return format_html(
-            '{} - {} <span style="color:{}; font-weight:600;">●</span>',
+            '{} - {}{}',
             obj.venta.carga,
             obj.venta.cliente.nombre,
-            estado_color
+            punto(tono, obj.venta.get_estado_cobranza_display()),
         )
     get_venta_info.short_description = 'Venta - Cliente'
     
@@ -3074,8 +3132,8 @@ class PagoVentaAdmin(ImportExportModelAdmin, ModelAdmin):
         """Muestra el saldo pendiente después de este pago"""
         saldo = obj.venta.saldo_pendiente()
         if saldo <= 0:
-            return mark_safe('<span style="color:#5a7d6b; font-weight:600;">✓ Pagado</span>')
-        return format_html('<span style="color:#c9a227;">${}</span>', f'{float(saldo):,.2f}')
+            return insignia('Pagado', 'ok', icono='check')
+        return texto(dinero(saldo), 'aviso', fuerte=True)
     get_saldo_pendiente.short_description = 'Saldo Restante'
     
     def get_comprobante(self, obj):
@@ -3628,37 +3686,30 @@ class SaldoClienteAdmin(ModelAdmin):
     get_monto_original.short_description = 'Monto Original'
     
     def get_saldo_pendiente(self, obj):
-        color = 'red' if obj.saldo_pendiente.amount > 0 else 'green'
-        return format_html(
-            '<span style="color: {}; font-weight: bold;">${}</span>',
-            color, f"{float(obj.saldo_pendiente.amount):,.2f}"
-        )
+        saldo = obj.saldo_pendiente.amount
+        return texto(dinero(saldo), 'riesgo' if saldo > 0 else 'ok', fuerte=True)
     get_saldo_pendiente.short_description = 'Saldo Pendiente'
     
     def get_estado_visual(self, obj):
-        colors = {
-            'P': 'orange',     # Pendiente
-            'PP': 'blue',      # Pago Parcial  
-            'PA': 'green',     # Pagado
-            'V': 'red',        # Vencido
-            'I': 'darkred',    # Incobrable
-            'A': 'purple'      # Anulado
-        }
-        color = colors.get(obj.estado, 'black')
-        return format_html(
-            '<span style="color: {}; font-weight: bold;">{}</span>',
-            color, obj.get_estado_display()
-        )
+        tono = {
+            'P': 'aviso',    # Pendiente
+            'PP': 'info',    # Pago parcial
+            'PA': 'ok',      # Pagado
+            'V': 'riesgo',   # Vencido
+            'I': 'riesgo',   # Incobrable
+            'A': 'neutro',   # Anulado
+        }.get(obj.estado, 'neutro')
+        return insignia(obj.get_estado_display(), tono)
     get_estado_visual.short_description = 'Estado'
     
     def get_dias_vencido(self, obj):
         dias = obj.dias_vencido()
         if dias > 0:
-            return format_html('<span style="color: red; font-weight: bold;">+{}</span>', dias)
+            return texto(f'+{dias}', 'riesgo', fuerte=True)
         elif dias < 0:
-            return format_html('<span style="color: green;">{}</span>', dias)
+            return texto(dias, 'ok')
         else:
-            return 'Vence hoy'
+            return texto('Vence hoy', 'aviso', fuerte=True)
     get_dias_vencido.short_description = 'Días Vencido'
     
     def get_monto_pagado(self, obj):
@@ -3744,49 +3795,31 @@ class AntigüedadSaldoAdmin(ModelAdmin):
     get_cliente_info.short_description = 'Cliente'
     
     def get_total_saldo(self, obj):
-        return format_html(
-            '<span style="font-weight: bold; color: navy;">${}</span>',
-            f"{float(obj.total_saldo.amount):,.2f}"
-        )
+        return format_html('<strong class="erp-tono">{}</strong>', dinero(obj.total_saldo.amount))
     get_total_saldo.short_description = 'Total Saldo'
     
     def get_corriente(self, obj):
-        return format_html(
-            '<span style="color: green;">${}</span>',
-            f"{float(obj.corriente.amount):,.2f}"
-        )
+        return texto(dinero(obj.corriente.amount), 'ok')
     get_corriente.short_description = 'Corriente'
     
     def get_vencido_1(self, obj):
-        return format_html(
-            '<span style="color: orange;">${}</span>',
-            f"{float(obj.vencido_1.amount):,.2f}"
-        )
+        return texto(dinero(obj.vencido_1.amount), 'aviso')
     get_vencido_1.short_description = '1-30 días'
     
     def get_vencido_2(self, obj):
-        return format_html(
-            '<span style="color: red;">${}</span>',
-            f"{float(obj.vencido_2.amount):,.2f}"
-        )
+        return texto(dinero(obj.vencido_2.amount), 'riesgo')
     get_vencido_2.short_description = '31-60 días'
     
     def get_vencido_3(self, obj):
-        return format_html(
-            '<span style="color: darkred; font-weight: bold;">${}</span>',
-            f"{float(obj.vencido_3.amount):,.2f}"
-        )
+        return texto(dinero(obj.vencido_3.amount), 'riesgo', fuerte=True)
     get_vencido_3.short_description = '+60 días'
     
     def get_porcentaje_critico(self, obj):
         """Muestra porcentaje de cartera crítica (>60 días)"""
         if obj.total_saldo.amount > 0:
             pct = (obj.vencido_3.amount / obj.total_saldo.amount) * 100
-            color = 'red' if pct > 25 else 'orange' if pct > 10 else 'green'
-            return format_html(
-                '<span style="color: {}; font-weight: bold;">{:.1f}%</span>',
-                color, pct
-            )
+            tono = 'riesgo' if pct > 25 else 'aviso' if pct > 10 else 'ok'
+            return texto(f'{pct:.1f}%', tono, fuerte=True)
         return '0%'
     get_porcentaje_critico.short_description = '% Crítico'
     
@@ -3847,35 +3880,23 @@ class EstadoCuentaClienteAdmin(ModelAdmin):
     get_cliente_info.short_description = 'Cliente'
     
     def get_saldo_inicial(self, obj):
-        if obj.saldo_inicial.amount == 0:
-            return format_html('<span style="color: gray;">$0.00</span>')
-        color = 'darkorange' if obj.saldo_inicial.amount > 0 else 'green'
-        return format_html(
-            '<span style="color: {}; font-weight: bold;">${}</span>',
-            color, f"{float(obj.saldo_inicial.amount):,.2f}"
-        )
+        saldo = obj.saldo_inicial.amount
+        if saldo == 0:
+            return texto(dinero(0), 'neutro')
+        return texto(dinero(saldo), 'aviso' if saldo > 0 else 'ok', fuerte=True)
     get_saldo_inicial.short_description = 'Saldo Inicial'
 
     def get_total_ventas(self, obj):
-        return format_html(
-            '<span style="color: navy; font-weight: bold;">${}</span>',
-            f"{float(obj.total_ventas.amount):,.2f}"
-        )
+        return format_html('<strong class="erp-tono">{}</strong>', dinero(obj.total_ventas.amount))
     get_total_ventas.short_description = 'Total Ventas'
 
     def get_total_abonos(self, obj):
-        return format_html(
-            '<span style="color: green;">${}</span>',
-            f"{float(obj.total_abonos.amount):,.2f}"
-        )
+        return texto(dinero(obj.total_abonos.amount), 'ok')
     get_total_abonos.short_description = 'Total Abonos'
     
     def get_saldo_final(self, obj):
-        color = 'red' if obj.saldo_final.amount > 0 else 'green'
-        return format_html(
-            '<span style="color: {}; font-weight: bold;">${}</span>',
-            color, f"{float(obj.saldo_final.amount):,.2f}"
-        )
+        saldo = obj.saldo_final.amount
+        return texto(dinero(saldo), 'riesgo' if saldo > 0 else 'ok', fuerte=True)
     get_saldo_final.short_description = 'Saldo Final'
     
     def regenerar_reporte(self, request, queryset):
@@ -4080,7 +4101,7 @@ class DocumentoCFDIAdmin(ModelAdmin):
 
     fieldsets = (
         ('Clasificación', {
-            'fields': ('tipo', 'subtipo', 'estado')
+            'fields': ('tipo', 'subtipo', 'estado', 'descripcion')
         }),
         ('Identificación SAT', {
             'fields': ('serie', 'folio', 'uuid', 'fecha_emision', 'fecha_timbrado')
@@ -4109,3 +4130,119 @@ class DocumentoCFDIAdmin(ModelAdmin):
     def get_cliente(self, obj):
         return obj.cliente.nombre
     get_cliente.short_description = 'Cliente'
+
+
+# ─── Descarga Masiva del SAT ────────────────────────────────────────────────
+from django import forms as dj_forms
+from .models import PaqueteDescargaSAT, SolicitudDescargaSAT
+from .services import sat_descarga_service
+from .centro_sat_views import CentroSATMixin
+
+
+class SolicitudDescargaSATForm(dj_forms.ModelForm):
+    class Meta:
+        model = SolicitudDescargaSAT
+        fields = ('tipo', 'fecha_inicio', 'fecha_fin', 'rfc_contraparte')
+        widgets = {
+            'fecha_inicio': dj_forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
+            'fecha_fin': dj_forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
+        }
+
+    def clean(self):
+        data = super().clean()
+        inicio, fin, tipo = data.get('fecha_inicio'), data.get('fecha_fin'), data.get('tipo')
+        if not (inicio and fin and tipo):
+            return data
+        try:
+            sat_descarga_service.validar_periodo(inicio, fin)
+        except ValueError as exc:
+            raise dj_forms.ValidationError(str(exc))
+        if sat_descarga_service.solicitud_abierta(tipo, inicio, fin, data.get('rfc_contraparte')):
+            raise dj_forms.ValidationError(
+                'Ya hay una solicitud en curso para ese periodo. Verifícala en vez de crear otra.'
+            )
+        try:
+            sat_descarga_service.validar_configuracion()
+        except sat_descarga_service.ConfiguracionSATError as exc:
+            raise dj_forms.ValidationError(str(exc))
+        return data
+
+
+class PaqueteDescargaSATInline(admin.TabularInline):
+    model = PaqueteDescargaSAT
+    extra = 0
+    can_delete = False
+    fields = ('id_paquete', 'numero_xml', 'descargado_en', 'importar')
+    readonly_fields = fields
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+    @admin.display(description='Importar')
+    def importar(self, obj):
+        if not obj.descargado:
+            return 'Pendiente de descarga'
+        url = reverse('admin:ventas_importar_cfdi_masivo')
+        return format_html(
+            '<a class="button" href="{}?paquete_sat={}">Revisar e importar {} XML</a>',
+            url, obj.pk, obj.numero_xml,
+        )
+
+
+@admin.register(SolicitudDescargaSAT)
+class SolicitudDescargaSATAdmin(CentroSATMixin, admin.ModelAdmin):
+    form = SolicitudDescargaSATForm
+    list_display = ('__str__', 'estado', 'numero_cfdis', 'total_paquetes', 'ultima_verificacion', 'creado_por')
+    list_filter = ('tipo', 'estado')
+    actions = ('verificar_y_descargar',)
+    inlines = (PaqueteDescargaSATInline,)
+    readonly_fields = (
+        'tipo', 'fecha_inicio', 'fecha_fin', 'rfc_contraparte', 'rfc_solicitante', 'id_solicitud', 'estado',
+        'codigo_estatus', 'mensaje', 'numero_cfdis', 'ultima_verificacion', 'creado_por',
+        'creado_en',
+    )
+
+    def get_readonly_fields(self, request, obj=None):
+        return () if obj is None else self.readonly_fields
+
+    def get_fields(self, request, obj=None):
+        return ('tipo', 'fecha_inicio', 'fecha_fin', 'rfc_contraparte') if obj is None else self.readonly_fields
+
+    def get_inlines(self, request, obj):
+        return () if obj is None else self.inlines
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related('creado_por').annotate(
+            _total_paquetes=Count('paquetes'),
+        )
+
+    @admin.display(description='Paquetes', ordering='_total_paquetes')
+    def total_paquetes(self, obj):
+        return obj._total_paquetes
+
+    def save_model(self, request, obj, form, change):
+        if change:
+            return  # Las solicitudes no se editan: solo se verifican.
+        obj.creado_por = request.user
+        try:
+            sat_descarga_service.solicitar(obj)
+        except sat_descarga_service.ConfiguracionSATError as exc:
+            obj.estado = SolicitudDescargaSAT.Estado.ERROR
+            obj.mensaje = str(exc)
+            obj.save()
+        if obj.estado == SolicitudDescargaSAT.Estado.ACEPTADA:
+            messages.success(request, 'El SAT aceptó la solicitud. Verifícala en unos minutos para descargar los XML.')
+        else:
+            messages.error(request, f'El SAT no aceptó la solicitud: {obj.mensaje or obj.get_estado_display()}')
+
+    @admin.action(description='Verificar en el SAT y descargar paquetes')
+    def verificar_y_descargar(self, request, queryset):
+        try:
+            cliente = sat_descarga_service.crear_cliente()
+        except sat_descarga_service.ConfiguracionSATError as exc:
+            self.message_user(request, str(exc), messages.ERROR)
+            return
+        for solicitud in queryset:
+            sat_descarga_service.verificar(solicitud, cliente)
+            nivel = messages.SUCCESS if solicitud.estado == SolicitudDescargaSAT.Estado.DESCARGADA else messages.INFO
+            self.message_user(request, f'{solicitud}: {solicitud.get_estado_display()}. {solicitud.mensaje}'.strip(), nivel)

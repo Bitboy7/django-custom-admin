@@ -18,6 +18,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 from import_export.formats.base_formats import *
 from dotenv import load_dotenv
 import os
+import sys
 from django.core.exceptions import ImproperlyConfigured
 from django.templatetags.static import static
 from django.urls import reverse_lazy
@@ -92,13 +93,99 @@ INSTALLED_APPS = [
 # Callable para Jazzmin: devuelve la URL del avatar del usuario
 def _get_user_avatar(user):
     try:
-        url = user.profile.avatar_url
-        return url if url else None
+        return user.profile.avatar_url or ""
     except Exception:
-        return None
+        # Jazzmin hace str() del resultado: None se volvía src="None" (404).
+        return ""
 
 
 # Configuración completa para Django Jazzmin
+# ─────────────────────────────────────────────────────────────────────
+# Barra lateral del admin — declarada en un solo lugar.
+#
+# Jazzmin agrupa por app; aquí cada sección es un grupo propio con
+# enlaces explícitos (todas las apps se ocultan en "hide_apps"), así:
+#   - el orden sigue el trabajo diario: operación → facturación →
+#     tesorería → reportes → catálogos → administración → auditoría;
+#   - ningún enlace repite el nombre de su sección;
+#   - cada enlace pide el permiso de lo que abre (un grupo de app solo
+#     aparecería con permisos sobre los modelos de esa app);
+#   - ninguna sección se llama como el label de una app instalada en
+#     minúsculas ("reportes", "catalogo"…): Jazzmin la tomaría por esa app;
+#   - los nombres caben en una línea de la barra (250px): secciones de
+#     hasta ~110px de texto (≈ 16 caracteres) y enlaces de ≤ 21.
+# Los iconos de sección los aplica base_site.html (Jazzmin no los busca
+# para grupos que no son apps); llegan por app.context_processors.
+# ─────────────────────────────────────────────────────────────────────
+def _enlace(nombre, url, icono, permiso):
+    return {"name": nombre, "url": url, "icon": icono, "permissions": [permiso]}
+
+
+SIDEBAR_SECTIONS = [
+    ("Ventas y cobros", "fas fa-store", [
+        _enlace("Registro de ventas", "admin:ventas_ventas_changelist", "fas fa-cash-register", "ventas.view_ventas"),
+        _enlace("Clientes", "admin:ventas_cliente_changelist", "fas fa-user-circle", "ventas.view_cliente"),
+        _enlace("Pagos recibidos", "admin:ventas_pagoventa_changelist", "fas fa-money-check-alt", "ventas.view_pagoventa"),
+        _enlace("Anticipos", "admin:ventas_anticipo_changelist", "fas fa-hand-holding-usd", "ventas.view_anticipo"),
+        _enlace("Estados de cuenta", "admin:ventas_estadocuentacliente_changelist", "fas fa-file-invoice", "ventas.view_estadocuentacliente"),
+    ]),
+    ("Gastos y compras", "fas fa-file-invoice-dollar", [
+        _enlace("Registro de gastos", "admin:gastos_gastos_changelist", "fas fa-receipt", "gastos.view_gastos"),
+        _enlace("Compras de fruta", "admin:gastos_compra_changelist", "fas fa-apple-alt", "gastos.view_compra"),
+        _enlace("Subir factura (IA)", "/ingresar-factura/", "fas fa-robot", "gastos.add_gastos"),
+        _enlace("Comprobantes (OCR)", "admin:gastos_comprobantegasto_changelist", "fas fa-camera", "gastos.view_comprobantegasto"),
+    ]),
+    ("Facturación", "fas fa-landmark", [
+        _enlace("Centro SAT", "admin:ventas_solicituddescargasat_centro", "fas fa-cloud-download-alt", "ventas.view_solicituddescargasat"),
+        _enlace("Documentos CFDI", "admin:ventas_documentocfdi_changelist", "fas fa-file-code", "ventas.view_documentocfdi"),
+        _enlace("Importación masiva", "admin:ventas_importar_cfdi_masivo", "fas fa-file-archive", "ventas.view_ventas"),
+        _enlace("Conciliación de CFDI", "admin:ventas_cliente_conciliacion", "fas fa-balance-scale", "ventas.view_cliente"),
+        _enlace("Obligaciones fiscales", "admin:ventas_obligacionfiscal_changelist", "fas fa-calendar-check", "ventas.view_obligacionfiscal"),
+    ]),
+    ("Tesorería", "fas fa-university", [
+        _enlace("Bancos", "admin:gastos_banco_changelist", "fas fa-building", "gastos.view_banco"),
+        _enlace("Cuentas bancarias", "admin:gastos_cuenta_changelist", "fas fa-credit-card", "gastos.view_cuenta"),
+        _enlace("Saldos iniciales", "admin:gastos_saldomensual_changelist", "fas fa-wallet", "gastos.view_saldomensual"),
+    ]),
+    ("Informes", "fas fa-chart-pie", [
+        _enlace("Análisis de ventas", "admin:ventas_ventas_balances", "fas fa-chart-bar", "ventas.view_ventas"),
+        _enlace("Acumulado de gastos", "admin:gastos_gastos_balances", "fas fa-chart-area", "gastos.view_gastos"),
+        _enlace("Proyecciones", "admin:reportes_forecast", "fas fa-chart-line", "reportes.view_reporteejecutivo"),
+        _enlace("Resumen ejecutivo", "admin:reportes_configuracionreporte_changelist", "fas fa-magic", "reportes.view_configuracionreporte"),
+        _enlace("Historial de envíos", "admin:reportes_reporteejecutivo_changelist", "fas fa-paper-plane", "reportes.view_reporteejecutivo"),
+        _enlace("Destinatarios", "admin:reportes_destinatarioreporte_changelist", "fas fa-envelope", "reportes.view_destinatarioreporte"),
+    ]),
+    ("Catálogos", "fas fa-layer-group", [
+        _enlace("Productos", "admin:catalogo_producto_changelist", "fas fa-box-open", "catalogo.view_producto"),
+        _enlace("Productores", "admin:catalogo_productor_changelist", "fas fa-seedling", "catalogo.view_productor"),
+        _enlace("Sucursales", "admin:catalogo_sucursal_changelist", "fas fa-store-alt", "catalogo.view_sucursal"),
+        _enlace("Mercados de destino", "admin:ventas_mercadodestino_changelist", "fas fa-globe-americas", "ventas.view_mercadodestino"),
+        _enlace("Agentes aduanales", "admin:ventas_agente_changelist", "fas fa-user-tie", "ventas.view_agente"),
+        _enlace("Términos de crédito", "admin:ventas_terminocredito_changelist", "fas fa-handshake", "ventas.view_terminocredito"),
+        _enlace("Categorías de gasto", "admin:gastos_catgastos_changelist", "fas fa-tags", "gastos.view_catgastos"),
+        _enlace("Países", "admin:catalogo_pais_changelist", "fas fa-globe", "catalogo.view_pais"),
+        _enlace("Estados", "admin:catalogo_estado_changelist", "fas fa-map", "catalogo.view_estado"),
+    ]),
+    ("Administración", "fas fa-users-cog", [
+        _enlace("Usuarios", "admin:auth_user_changelist", "fas fa-user", "auth.view_user"),
+        _enlace("Grupos y permisos", "admin:auth_group_changelist", "fas fa-users", "auth.view_group"),
+        _enlace("Verificación 2FA", "/account/two_factor/", "fas fa-mobile-alt", "auth.view_group"),
+        _enlace("Ajustes del sitio", "admin:auditoria_siteconfiguration_changelist", "fas fa-sliders-h", "auditoria.change_siteconfiguration"),
+    ]),
+    ("Auditoría", "fas fa-shield-alt", [
+        _enlace("Bitácora de actividad", "admin:auditoria_logactividad_changelist", "fas fa-clipboard-list", "auditoria.view_logactividad"),
+        _enlace("Historial de cambios", "admin:admin_logentry_changelist", "fas fa-history", "admin.view_logentry"),
+        _enlace("Intentos de acceso", "admin:axes_accessattempt_changelist", "fas fa-user-times", "axes.view_accessattempt"),
+        _enlace("Registro de accesos", "admin:axes_accesslog_changelist", "fas fa-list-alt", "axes.view_accesslog"),
+        _enlace("Fallos de acceso", "admin:axes_accessfailurelog_changelist", "fas fa-exclamation-triangle", "axes.view_accessfailurelog"),
+        _enlace("Conversaciones IA", "admin:auditoria_conversacionasistente_changelist", "fas fa-comments", "auditoria.view_conversacionasistente"),
+        _enlace("Mensajes IA", "admin:auditoria_mensajeasistente_changelist", "fas fa-comment-dots", "auditoria.view_mensajeasistente"),
+        _enlace("Trazas IA", "admin:auditoria_trazaherramientaasistente_changelist", "fas fa-wrench", "auditoria.view_trazaherramientaasistente"),
+    ]),
+]
+SIDEBAR_SECTION_ICONS = {nombre: icono for nombre, icono, _ in SIDEBAR_SECTIONS}
+
+
 JAZZMIN_SETTINGS = {
 
     
@@ -168,235 +255,26 @@ JAZZMIN_SETTINGS = {
     # False = secciones colapsadas por defecto (mejor UX cuando hay muchos ítems)
     "navigation_expanded": False,
     
-    # Hide these apps when generating side menu e.g (auth)
-    # axes/otp_* se reubican dentro de Auditoría mediante custom_links.
-    "hide_apps": ["axes", "otp_static", "otp_totp", "two_factor", "capital_inversiones"],
-    
-    # Ocultar modelos de catálogo/configuración poco frecuentes del menú principal.
-    # Agente y TerminoCredito se reubican en CATÁLOGO mediante custom_links.
-    # Los 3 modelos de reportes se reubican con mejores nombres via custom_links,
-    # ocultarlos aquí evita que Jazzmin resalte dos ítems a la vez para la misma URL.
-    "hide_models": [
-        "ventas.Agente",
-        "ventas.TerminoCredito",
-        "ventas.EstadoCuentaCliente",
-        "auditoria.SiteConfiguration",
-        "reportes.ConfiguracionReporte",
-        "reportes.ReporteEjecutivo",
-        "reportes.DestinatarioReporte",
+    # Todas las apps se ocultan: la barra la arma SIDEBAR_SECTIONS (arriba).
+    "hide_apps": [
+        "auth", "admin", "gastos", "ventas", "catalogo", "auditoria", "reportes",
+        "axes", "otp_static", "otp_totp", "two_factor", "capital_inversiones",
     ],
-    
-    # Ordenamiento del menú lateral: apps primero, luego modelos por frecuencia de uso.
-    # Los ítems más usados aparecen primero dentro de cada sección.
-    "order_with_respect_to": [
-        "auth",
-        "auth.User",
-        "auth.Group",
-        # GASTOS: operacional primero, configuración al final
-        "gastos",
-        "gastos.Gastos",
-        "gastos.Compra",
-        "gastos.Cuenta",
-        "gastos.SaldoMensual",
-        "gastos.CatGastos",
-        "gastos.Banco",
-        # VENTAS: transaccional primero, reportes y obligaciones al final
-        "ventas",
-        "ventas.Ventas",
-        "ventas.Cliente",
-        "ventas.PagoVenta",
-        "ventas.Anticipo",
-        "ventas.DocumentoCFDI",
-        "ventas.EstadoCuentaCliente",
-        "ventas.MercadoDestino",
-        "ventas.ObligacionFiscal",
-        # CATÁLOGO: datos de referencia (incluye agente y término crédito reasignados)
-        "catalogo",
-        "catalogo.Sucursal",
-        "catalogo.Producto",
-        "catalogo.Productor",
-        "catalogo.Estado",
-        "catalogo.Pais",
-        "auditoria",
-        "reportes",
-        "auditoria.LogActividad",
-        "admin.LogEntry",
-        "capital_inversiones",
-    ],
-    
-    # Custom links to append to app groups, keyed on app name
-    "custom_links": {
-        "auth": [
-            {
-                "name": "Administración de grupos",
-                "url": "admin:auth_group_changelist",
-                "icon": "fas fa-users",
-                "permissions": ["auth.view_group"]
-            },
-            {
-                "name": "Verificación en dos pasos (2FA)",
-                "url": "/account/two_factor/",
-                "icon": "fas fa-mobile-alt",
-                "permissions": ["auth.view_group"]
-            },
-        ],
-        "gastos": [
-            {
-                "name": "Acumulado de gastos",
-                "url": "admin:gastos_gastos_balances",
-                "icon": "fas fa-chart-line",
-                "permissions": ["gastos.view_gastos"]
-            },
-            {
-                "name": "Subir Factura (IA)",
-                "url": "/ingresar-factura/",
-                "icon": "fas fa-robot",
-                "permissions": ["gastos.add_gastos"]
-            },
-        ],
-        "ventas": [
-            {
-                "name": "Importar CFDI masivo",
-                "url": "admin:ventas_importar_cfdi_masivo",
-                "icon": "fas fa-file-archive",
-                "permissions": ["ventas.view_ventas"]
-            },
-            {
-                "name": "Conciliación de CFDI",
-                "url": "admin:ventas_cliente_conciliacion",
-                "icon": "fas fa-balance-scale",
-                "permissions": ["ventas.view_cliente"]
-            },
-            {
-                "name": "Análisis de ventas",
-                "url": "admin:ventas_ventas_balances",
-                "icon": "fas fa-chart-line",
-                "permissions": ["ventas.view_ventas"]
-            },
-            {
-                "name": "Reporte de cobranza",
-                "url": "admin:ventas_reporte_cobranza",
-                "icon": "fas fa-file-invoice-dollar",
-                "permissions": ["ventas.view_ventas"]
-            },
-            {
-                "name": "Estados de cuenta",
-                "url": "admin:ventas_estadocuentacliente_changelist",
-                "icon": "fas fa-file-invoice",
-                "permissions": ["ventas.view_estadocuentacliente"],
-            },
-        ],
-        "reportes": [
-            {
-                "name": "Resumen Ejecutivo IA",
-                "url": "admin:reportes_configuracionreporte_changelist",
-                "icon": "fas fa-robot",
-                "permissions": ["reportes.view_configuracionreporte"]
-            },
-            {
-                "name": "Predicciones y Proyecciones",
-                "url": "admin:reportes_forecast",
-                "icon": "fas fa-chart-line",
-                "permissions": ["reportes.view_reporteejecutivo"]
-            },
-            {
-                "name": "Historial de reportes",
-                "url": "admin:reportes_reporteejecutivo_changelist",
-                "icon": "fas fa-history",
-                "permissions": ["reportes.view_reporteejecutivo"]
-            },
-            {
-                "name": "Destinatarios",
-                "url": "admin:reportes_destinatarioreporte_changelist",
-                "icon": "fas fa-envelope",
-                "permissions": ["reportes.view_destinatarioreporte"]
-            },
-        ],
-        # Catálogo consolida datos de referencia incluyendo los modelos
-        # de ventas que no son transaccionales (Agente, TerminoCredito).
-        "catalogo": [
-            {
-                "name": "Agentes aduanales",
-                "url": "admin:ventas_agente_changelist",
-                "icon": "fas fa-user-tie",
-                "permissions": ["ventas.view_agente"]
-            },
-            {
-                "name": "Términos de crédito",
-                "url": "admin:ventas_terminocredito_changelist",
-                "icon": "fas fa-handshake",
-                "permissions": ["ventas.view_terminocredito"]
-            },
-        ],
-        "auditoria": [
-            {
-                "name": "Intentos de acceso",
-                "url": "admin:axes_accessattempt_changelist",
-                "icon": "fas fa-user-times",
-                "permissions": ["axes.view_accessattempt"],
-            },
-            {
-                "name": "Registro de accesos",
-                "url": "admin:axes_accesslog_changelist",
-                "icon": "fas fa-list-alt",
-                "permissions": ["axes.view_accesslog"],
-            },
-            {
-                "name": "Fallos de acceso",
-                "url": "admin:axes_accessfailurelog_changelist",
-                "icon": "fas fa-exclamation-triangle",
-                "permissions": ["axes.view_accessfailurelog"],
-            },
-        ],
-    },
-    
-    # Custom icons for side menu apps/models See https://fontawesome.com/icons?d=gallery&m=free&v=5.0.0,5.0.1,5.0.10,5.0.11,5.0.12,5.0.13,5.0.2,5.0.3,5.0.4,5.0.5,5.0.6,5.0.7,5.0.8,5.0.9,5.1.0,5.1.1,5.2.0,5.3.0,5.3.1,5.4.0,5.4.1,5.4.2,5.5.0,5.6.0,5.6.1,5.6.3,5.7.0,5.7.1,5.7.2,5.8.0,5.8.1,5.8.2,5.9.0,5.10.0,5.10.1,5.10.2,5.11.0,5.11.1,5.11.2,5.12.0,5.12.1,5.13.0,5.13.1,5.14.0,5.15.0,5.15.1,5.15.2,5.15.3,5.15.4&s=solid
+    "hide_models": [],
+
+    # Orden de las secciones (los enlaces conservan el orden declarado).
+    "order_with_respect_to": [nombre for nombre, _, _ in SIDEBAR_SECTIONS],
+
+    "custom_links": {nombre: enlaces for nombre, _, enlaces in SIDEBAR_SECTIONS},
+
+    # Iconos por app/modelo: los usa Jazzmin fuera de la barra (p. ej. el
+    # buscador y los formularios relacionados).
     "icons": {
-        "auth": "fas fa-users-cog",
         "auth.user": "fas fa-user",
-        "auth.Group": "fas fa-users",
-        # GASTOS
-        "gastos": "fas fa-file-invoice-dollar",
-        "gastos.Gastos": "fas fa-receipt",
-        "gastos.Compra": "fas fa-shopping-cart",
-        "gastos.Cuenta": "fas fa-credit-card",
-        "gastos.SaldoMensual": "fas fa-wallet",
-        "gastos.CatGastos": "fas fa-tags",
-        "gastos.Banco": "fas fa-university",
-        # VENTAS
-        "ventas": "fas fa-chart-bar",
-        "ventas.Ventas": "fas fa-cash-register",
-        "ventas.Cliente": "fas fa-user-circle",
-        "ventas.PagoVenta": "fas fa-money-check-alt",
-        "ventas.Anticipo": "fas fa-hand-holding-usd",
-        "ventas.EstadoCuentaCliente": "fas fa-file-invoice",
-        "ventas.MercadoDestino": "fas fa-globe-americas",
-        "ventas.mercadodestino": "fas fa-globe-americas",
-        "ventas.ObligacionFiscal": "fas fa-balance-scale",
-        "ventas.Agente": "fas fa-user-tie",
-        "ventas.TerminoCredito": "fas fa-handshake",
-        # CATÁLOGO (datos de referencia)
-        "catalogo": "fas fa-layer-group",
-        "catalogo.Sucursal": "fas fa-store-alt",
-        "catalogo.Producto": "fas fa-box-open",
-        "catalogo.Productor": "fas fa-seedling",
-        "catalogo.Estado": "fas fa-map",
-        "catalogo.Pais": "fas fa-globe",
-        # AUDITORÍA
-        "auditoria": "fas fa-shield-alt",
-        "auditoria.LogActividad": "fas fa-clipboard-list",
-        "auditoria.SiteConfiguration": "fas fa-sliders-h",
-        "auditoria.siteconfiguration": "fas fa-sliders-h",
-        "admin.LogEntry": "fas fa-history",
-        "axes.AccessAttempt": "fas fa-user-times",
-        "axes.AccessLog": "fas fa-list-alt",
-        # REPORTES
-        "reportes": "fas fa-file-alt",
-        "reportes.ConfiguracionReporte": "fas fa-cog",
-        "reportes.DestinatarioReporte": "fas fa-envelope",
-        "reportes.ReporteEjecutivo": "fas fa-chart-pie",
+        "auth.group": "fas fa-users",
+        **{nombre.lower(): icono for nombre, icono, _ in SIDEBAR_SECTIONS},
     },
-    
+
     # Icons that are used when one is not manually specified
     "default_icon_parents": "fas fa-chevron-circle-right",
     "default_icon_children": "fas fa-circle",
@@ -447,7 +325,7 @@ JAZZMIN_UI_TWEAKS = {
     "navbar_fixed": False,
     "layout_boxed": False,
     "footer_fixed": False,
-    "sidebar_fixed": False,
+    "sidebar_fixed": True,   # La barra lateral ocupa siempre el alto de la ventana
     "sidebar": "sidebar-dark-primary",
     "sidebar_nav_small_text": False,
     "sidebar_disable_expand": False,
@@ -475,6 +353,7 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django_otp.middleware.OTPMiddleware",  # 2FA: verifica OTP tras autenticación
+    "app.middleware.otp_required.OTPRequiredMiddleware",  # 2FA obligatorio en toda sesión
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     # Cache middlewares
@@ -564,8 +443,44 @@ AXES_VERBOSE             = False
 
 # ─── django-two-factor-auth ─────────────────────────────────────────────────
 LOGIN_URL          = 'two_factor:login'
+# 2FA obligatorio para toda sesión autenticada (OTPRequiredMiddleware).
+# Solo puede desactivarse en desarrollo: DEBUG=True y OTP_REQUIRED=False.
+OTP_REQUIRED = True if not DEBUG else os.getenv('OTP_REQUIRED', 'True').lower() in ['true', '1', 'yes']
 LOGIN_REDIRECT_URL = '/es/admin/'
 TWO_FACTOR_REMEMBER_COOKIE_AGE = 60 * 60 * 24 * 30  # 30 días si marca "recordar"
+
+# ─── Cloudflare Turnstile (captcha del login) ───────────────────────────────
+# Se activa solo cuando existen ambas llaves. TURNSTILE_ENABLED=False lo apaga.
+TURNSTILE_SITE_KEY   = os.getenv('TURNSTILE_SITE_KEY', '')
+TURNSTILE_SECRET_KEY = os.getenv('TURNSTILE_SECRET_KEY', '')
+TURNSTILE_ENABLED    = (
+    bool(TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY)
+    and os.getenv('TURNSTILE_ENABLED', 'True').lower() in ['true', '1', 'yes']
+)
+if not DEBUG and not TURNSTILE_ENABLED:
+    import logging as _logging
+    _logging.getLogger(__name__).warning(
+        'Turnstile desactivado en producción: faltan TURNSTILE_SITE_KEY / TURNSTILE_SECRET_KEY.'
+    )
+
+# ─── Descarga Masiva del SAT (e.firma de la empresa) ────────────────────────
+# Certificado y llave: en base64 (*_B64, cómodo para Dokploy) o como ruta a
+# archivo (*_PATH). La contraseña solo por entorno. Sin las tres piezas la
+# descarga queda desactivada y el admin lo indica.
+SAT_EFIRMA_CER_B64  = os.getenv('SAT_EFIRMA_CER_B64', '')
+SAT_EFIRMA_KEY_B64  = os.getenv('SAT_EFIRMA_KEY_B64', '')
+SAT_EFIRMA_CER_PATH = os.getenv('SAT_EFIRMA_CER_PATH', '')
+SAT_EFIRMA_KEY_PATH = os.getenv('SAT_EFIRMA_KEY_PATH', '')
+SAT_EFIRMA_PASSWORD = os.getenv('SAT_EFIRMA_PASSWORD', '')
+SAT_HTTP_TIMEOUT    = int(os.getenv('SAT_HTTP_TIMEOUT', '60'))
+# Hilo en segundo plano que envía, verifica y descarga solicitudes del SAT.
+# Se apaga en pruebas; en producción el cron `sat_descarga sincronizar` es el respaldo.
+SAT_WORKER_AUTOSTART = os.getenv('SAT_WORKER_AUTOSTART', 'True').lower() in ('1', 'true', 'yes') and 'test' not in sys.argv and 'pytest' not in sys.modules
+SAT_VERIFICACION_SEGUNDOS = int(os.getenv('SAT_VERIFICACION_SEGUNDOS', '45'))
+# Cuadre de la conciliación contra el SAT: fecha de corte (inicio de la
+# temporada) y si la simulación/aplicación corre en un hilo (en pruebas, no).
+CUADRE_SAT_FECHA_CORTE = os.getenv('CUADRE_SAT_FECHA_CORTE', '2026-01-01')
+CUADRE_SAT_EN_HILO = 'test' not in sys.argv and 'pytest' not in sys.modules
 
 # Internationalization
 # https://docs.djangoproject.com/en/5.0/topics/i18n/
@@ -912,4 +827,11 @@ USE_THOUSAND_SEPARATOR = True
 NUMBER_GROUPING = 3
 DECIMAL_SEPARATOR = '.'
 THOUSAND_SEPARATOR = ','
+
+
+# ===============================
+# ASISTENTE MCP (CLIENTE DE CONSULTAS)
+# ===============================
+MCP_CHAT_TIMEOUT = float(os.getenv('MCP_CHAT_TIMEOUT', '45'))
+MCP_CHAT_MAX_STEPS = int(os.getenv('MCP_CHAT_MAX_STEPS', '5'))
 

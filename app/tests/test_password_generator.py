@@ -7,6 +7,7 @@ from django.contrib.auth.models import Group, User
 from django.contrib.staticfiles import finders
 from django.test import TestCase
 from django.utils import translation
+from app.tests.otp_helpers import login_verificado
 
 
 class AdminPasswordGeneratorTests(TestCase):
@@ -22,7 +23,7 @@ class AdminPasswordGeneratorTests(TestCase):
             username='usuario_objetivo',
             password='testpass123',
         )
-        self.client.force_login(self.admin)
+        login_verificado(self.client, self.admin)
         self.url = f'/es/admin/auth/user/{self.target.pk}/password/'
 
     def tearDown(self):

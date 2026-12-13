@@ -19,8 +19,10 @@ from django.shortcuts import redirect
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
 from django.utils import timezone
-from django.utils.html import format_html
+from django.utils.html import escape, format_html
 from django.utils.safestring import mark_safe
+
+from app.admin_estado import dinero, texto
 
 from .models import ConfiguracionReporte, DestinatarioReporte, ReporteEjecutivo
 
@@ -127,6 +129,14 @@ def _enviar_reporte(config: ConfiguracionReporte, reporte: ReporteEjecutivo) -> 
         reporte.estado = ReporteEjecutivo.Estado.ERROR
         reporte.save(update_fields=["error_detalle", "estado"])
         raise
+
+
+
+def _as_list(value):
+    """Normaliza una lista del JSON de IA; cualquier otro tipo se ignora."""
+    if isinstance(value, (list, tuple)):
+        return list(value)
+    return [value] if value else []
 
 
 # ────────────────────────────────────────────────────────────────────────────── #
@@ -703,16 +713,13 @@ class ReporteEjecutivoAdmin(admin.ModelAdmin):
     total_ventas_fmt.short_description = "Ventas"
 
     def balance_fmt(self, obj):
-        color = "green" if obj.margen_bruto >= 0 else "red"
-        formatted = "${:,.2f}".format(float(obj.margen_bruto))
-        return format_html('<span style="color:{}">{}</span>', color, formatted)
+        return texto(dinero(obj.margen_bruto), "ok" if obj.margen_bruto >= 0 else "riesgo")
 
     balance_fmt.short_description = "Balance"
 
     def margen_pct_fmt(self, obj):
-        color = "green" if obj.margen_porcentaje >= 0 else "red"
-        formatted = "{:.1f}%".format(float(obj.margen_porcentaje))
-        return format_html('<span style="color:{}">{}</span>', color, formatted)
+        tono = "ok" if obj.margen_porcentaje >= 0 else "riesgo"
+        return texto("{:.1f}%".format(float(obj.margen_porcentaje)), tono)
 
     margen_pct_fmt.short_description = "Margen"
 
@@ -724,13 +731,18 @@ class ReporteEjecutivoAdmin(admin.ModelAdmin):
         try:
             data = json.loads(obj.resumen_ia)
         except (json.JSONDecodeError, TypeError):
-            return mark_safe(f"<pre>{obj.resumen_ia}</pre>")
+            return format_html("<pre>{}</pre>", obj.resumen_ia)
 
-        resumen = data.get("resumen_ejecutivo", "")
-        alertas = data.get("alertas", [])
-        recomendaciones = data.get("recomendaciones", [])
-        kpis = data.get("kpis", {})
-        semaforo = kpis.get("semaforo_financiero", "")
+        if not isinstance(data, dict):
+            return format_html("<pre>{}</pre>", obj.resumen_ia)
+
+        # El contenido lo genera un LLM a partir de datos capturados por
+        # usuarios: se escapa todo para evitar XSS por inyección de prompt.
+        resumen = escape(data.get("resumen_ejecutivo", ""))
+        alertas = [escape(a) for a in _as_list(data.get("alertas"))]
+        recomendaciones = [escape(r) for r in _as_list(data.get("recomendaciones"))]
+        kpis = data.get("kpis") if isinstance(data.get("kpis"), dict) else {}
+        semaforo = str(kpis.get("semaforo_financiero", ""))
 
         semaforo_colors = {"verde": "#198754", "amarillo": "#ffc107", "rojo": "#dc3545"}
         semaforo_color = semaforo_colors.get(semaforo, "#6c757d")
@@ -741,7 +753,7 @@ class ReporteEjecutivoAdmin(admin.ModelAdmin):
             html_parts.append(
                 f'<p><strong>Estado financiero:</strong> '
                 f'<span style="background:{semaforo_color};color:#fff;padding:2px 10px;border-radius:4px">'
-                f'{semaforo.upper()}</span></p>'
+                f'{escape(semaforo.upper())}</span></p>'
             )
 
         if resumen:
@@ -755,7 +767,7 @@ class ReporteEjecutivoAdmin(admin.ModelAdmin):
             items = "".join(f"<li>→ {r}</li>" for r in recomendaciones)
             html_parts.append(f"<h4>Recomendaciones</h4><ul>{items}</ul>")
 
-        prioridad = kpis.get("prioridad", "")
+        prioridad = escape(kpis.get("prioridad", ""))
         if prioridad:
             html_parts.append(f"<p><strong>Prioridad:</strong> {prioridad}</p>")
 

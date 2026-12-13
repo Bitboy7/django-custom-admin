@@ -1,0 +1,115 @@
+/*
+ * Cuadre de la conciliación contra el SAT. Se apoya en conciliacion.css
+ * (tarjeta, tablas, notas, filtros) y en tokens.css.
+ */
+
+.cuadre-note { margin: 0 var(--space-5) var(--space-4); }
+
+.cuadre-form { padding-bottom: var(--space-2); }
+
+.cuadre-kpis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: 0 var(--space-5) var(--space-4);
+}
+.cuadre-kpi {
+  display: grid;
+  gap: 2px;
+  min-width: 150px;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--surface-bg);
+}
+.cuadre-kpi span { font-size: var(--font-size-xs); color: var(--text-secondary); font-weight: 600; }
+.cuadre-kpi strong { font-size: var(--font-size-xl); color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.cuadre-kpi.is-ok { border-left: 3px solid var(--accent-green); }
+.cuadre-kpi.is-warn { border-left: 3px solid var(--conc-amber-fg); background: var(--conc-amber-bg); }
+
+.cuadre-h2 {
+  margin: var(--space-5) var(--space-5) var(--space-2);
+  font-size: var(--font-size-md);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.cuadre-help {
+  margin: 0 var(--space-5) var(--space-3);
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  line-height: var(--line-height-relaxed);
+  max-width: 80ch;
+}
+.cuadre-help code { font-size: var(--font-size-xs); }
+
+.cuadre-table .conc-filter-select { min-width: 150px; min-height: 34px; padding: var(--space-1) var(--space-2); }
+.cuadre-table tbody th { font-weight: 600; text-align: left; }
+.cuadre-cliente { display: block; }
+.cuadre-meta {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--font-size-xs);
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.cuadre-tag {
+  display: inline-block;
+  margin-left: var(--space-1);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--surface-bg);
+  border: 1px solid var(--border-default);
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  vertical-align: middle;
+}
+.cuadre-tag.is-warn { background: var(--conc-amber-bg); border-color: transparent; color: var(--conc-amber-fg); font-weight: 700; }
+
+.cuadre-estado {
+  display: inline-block;
+  margin-left: var(--space-2);
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  vertical-align: middle;
+  background: var(--surface-bg);
+  color: var(--text-secondary);
+}
+.cuadre-estado.is-terminada { color: var(--accent-green); }
+.cuadre-estado.is-error { color: var(--accent-red); }
+.cuadre-estado.is-en_proceso,
+.cuadre-estado.is-pendiente { color: var(--conc-amber-fg); background: var(--conc-amber-bg); }
+
+.cuadre-details { margin: var(--space-4) var(--space-5) 0; }
+.cuadre-details > summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--text-primary);
+  padding: var(--space-2) 0;
+}
+.cuadre-details > summary:focus-visible { outline: 2px solid var(--action-primary); outline-offset: 2px; }
+.cuadre-details .cuadre-help,
+.cuadre-details .conc-tablewrap { margin-left: 0; margin-right: 0; }
+.cuadre-details input[type="file"] { margin: 0 0 var(--space-2); }
+.cuadre-list { margin: 0 0 var(--space-2); padding-left: var(--space-5); font-size: var(--font-size-sm); color: var(--text-secondary); }
+.cuadre-list li + li { margin-top: 2px; }
+
+.cuadre-submit,
+.cuadre-apply form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+.cuadre-submit { margin: var(--space-5) var(--space-5) var(--space-4); }
+.cuadre-submit span,
+.cuadre-apply span { font-size: var(--font-size-xs); color: var(--text-muted); max-width: 70ch; }
+.cuadre-apply { margin: 0 var(--space-5) var(--space-4); }
+.cuadre-apply p { font-size: var(--font-size-sm); color: var(--text-secondary); }
+.cuadre-submit .conc-filter-btn i,
+.cuadre-apply .conc-filter-btn i { margin-right: var(--space-1); }
+
+.cuadre-foot { margin: var(--space-5) var(--space-5) var(--space-5); font-size: var(--font-size-sm); }
+.cuadre-foot a { font-weight: 600; color: var(--action-primary); }

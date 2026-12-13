@@ -38,13 +38,13 @@ RUN adduser --disabled-password --gecos '' appuser
 # Establecer el directorio de trabajo en el contenedor
 WORKDIR /app
 
-# Copiar los archivos de requerimientos
-COPY requirements.txt .
+# Copiar los archivos de requerimientos (app + servidor MCP de reportes)
+COPY requirements.txt requirements-mcp.txt ./
 
 # Instalar las dependencias de Python
 RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir Cython && \
-    pip install --no-cache-dir -r requirements.txt && \
+    pip install --no-cache-dir -r requirements.txt -r requirements-mcp.txt && \
     pip install --no-cache-dir gunicorn
 
 # Copiar el resto del código de la aplicación

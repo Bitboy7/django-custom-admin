@@ -15,6 +15,7 @@
     }
 
     var active = null;
+    var pinned = null; // abierto con clic: no se cierra al mover el ratón
     var hideTimer = null;
 
     function panelFor(trigger) {
@@ -65,12 +66,18 @@
       if (active === trigger) {
         active = null;
       }
+      if (pinned === trigger) {
+        pinned = null;
+      }
     }
 
     function scheduleClose(trigger) {
       var panel = panelFor(trigger);
       window.clearTimeout(hideTimer);
       hideTimer = window.setTimeout(function () {
+        if (pinned === trigger) {
+          return;
+        }
         var overPanel = panel && panel.matches(':hover');
         var focused = document.activeElement === trigger || (panel && panel.contains(document.activeElement));
         if (!overPanel && !focused) {
@@ -91,10 +98,13 @@
       trigger.addEventListener('blur', function () { scheduleClose(trigger); });
       trigger.addEventListener('click', function (event) {
         event.preventDefault();
-        if (active === trigger) {
+        // El ratón o el foco ya lo abrieron antes del clic: el primer clic lo
+        // deja fijo y el segundo lo cierra.
+        if (pinned === trigger) {
           close(trigger);
         } else {
           open(trigger);
+          pinned = trigger;
         }
       });
 
@@ -172,11 +182,19 @@
       }
     });
 
-    document.addEventListener('scroll', function () {
-      if (active) {
+    document.addEventListener('scroll', function (event) {
+      var panel = active && panelFor(active);
+      if (panel && !panel.contains(event.target)) {
         close(active);
       }
     }, true);
+
+    document.addEventListener('click', function (event) {
+      var panel = active && panelFor(active);
+      if (panel && !panel.contains(event.target) && !active.contains(event.target)) {
+        close(active);
+      }
+    });
 
     document.addEventListener('keydown', function (event) {
       if (event.key === 'Escape' && active) {

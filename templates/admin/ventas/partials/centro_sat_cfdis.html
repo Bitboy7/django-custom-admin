@@ -1,0 +1,100 @@
+{% load humanize gastos_tags %}
+{% if pagina.object_list %}
+<div class="csat-tabla-scroll">
+  <table class="csat-table">
+    <thead>
+      <tr>
+        <th class="csat-col-check" scope="col">
+          <input type="checkbox" data-check-todos aria-label="Seleccionar los CFDI de esta página">
+        </th>
+        <th scope="col"><button type="button" class="csat-sort" data-orden="fecha" aria-sort="{% if orden == 'fecha' %}ascending{% elif orden == '-fecha' %}descending{% else %}none{% endif %}">Fecha</button></th>
+        <th scope="col">Documento</th>
+        <th scope="col"><button type="button" class="csat-sort" data-orden="folio" aria-sort="{% if orden == 'folio' %}ascending{% elif orden == '-folio' %}descending{% else %}none{% endif %}">Folio</button></th>
+        <th scope="col"><button type="button" class="csat-sort" data-orden="contraparte" aria-sort="{% if orden == 'contraparte' %}ascending{% elif orden == '-contraparte' %}descending{% else %}none{% endif %}">Cliente / proveedor</button></th>
+        <th scope="col">Producto</th>
+        <th scope="col" class="csat-num"><button type="button" class="csat-sort" data-orden="total" aria-sort="{% if orden == 'total' %}ascending{% elif orden == '-total' %}descending{% else %}none{% endif %}">Total</button></th>
+        <th scope="col">Estado</th>
+        <th scope="col"><span class="csat-sr">Acciones</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for c in pagina.object_list %}
+      <tr class="{% if c.estatus == 'Cancelado' %}is-cancelado{% endif %}">
+        <td class="csat-col-check">
+          {% if c.archivo and c.tipo_comprobante in tipos_venta %}
+            <input type="checkbox" value="{{ c.pk }}" data-check data-falta="{% if not c.en_sistema and c.estatus == 'Vigente' %}1{% else %}0{% endif %}"
+                   aria-label="Seleccionar {{ c.serie }}{{ c.folio|default:c.uuid }}">
+          {% endif %}
+        </td>
+        <td class="csat-nowrap">
+          {% if c.fecha_emision %}<time datetime="{{ c.fecha_emision|date:'c' }}">{{ c.fecha_emision|date:"d M Y" }}</time>{% endif %}
+          <span class="csat-sub-cell">{% if c.tipo_descarga == 'emitidos' %}Emitido{% else %}Recibido{% endif %}</span>
+        </td>
+        <td>
+          <span class="csat-doc csat-doc--{{ c.subtipo|default:c.tipo_comprobante }}">
+            {% if c.subtipo %}{% for clave, etiqueta in subtipos.items %}{% if clave == c.subtipo %}{{ etiqueta }}{% endif %}{% endfor %}{% else %}{% for clave, etiqueta in tipos_comprobante.items %}{% if clave == c.tipo_comprobante %}{{ etiqueta }}{% endif %}{% endfor %}{% endif %}
+          </span>
+          {% if c.tipo_relacion %}<span class="csat-sub-cell">Relación {{ c.tipo_relacion }}</span>{% endif %}
+        </td>
+        <td class="csat-nowrap">
+          <span class="csat-mono csat-strong">{{ c.serie }}{{ c.folio|default:"—" }}</span>
+          <button type="button" class="csat-uuid" data-copiar="{{ c.uuid }}" title="Copiar folio fiscal {{ c.uuid }}">
+            <span class="csat-mono">{{ c.uuid|slice:":8" }}…</span><i class="fas fa-copy" aria-hidden="true"></i>
+          </button>
+        </td>
+        <td class="csat-contraparte">
+          {% if c.tipo_descarga == 'emitidos' %}
+            <span class="csat-strong" title="{{ c.receptor_nombre }}">{{ c.receptor_nombre|default:"—" }}</span>
+            <span class="csat-mono csat-sub-cell">{{ c.receptor_rfc }}</span>
+          {% else %}
+            <span class="csat-strong" title="{{ c.emisor_nombre }}">{{ c.emisor_nombre|default:"—" }}</span>
+            <span class="csat-mono csat-sub-cell">{{ c.emisor_rfc }}</span>
+          {% endif %}
+        </td>
+        <td class="csat-producto" title="{{ c.conceptos }}">
+          {% if c.conceptos %}{{ c.conceptos|truncatechars:70 }}{% elif not c.archivo %}<span class="csat-sub-cell">Solo metadatos</span>{% else %}—{% endif %}
+        </td>
+        <td class="csat-num csat-nowrap">
+          <span class="csat-monto">{{ c.total|us_currency }}</span>
+          <span class="csat-sub-cell">{{ c.moneda|default:"" }}{% if c.metodo_pago %} · {{ c.metodo_pago }}{% endif %}</span>
+        </td>
+        <td class="csat-nowrap">
+          {% if c.estatus == 'Cancelado' %}
+            <span class="csat-pill csat-pill--bad"><i class="fas fa-ban" aria-hidden="true"></i> Cancelado</span>
+          {% elif c.tipo_comprobante not in tipos_venta %}
+            <span class="csat-pill csat-pill--neutral" title="La nómina y los traslados no se registran como ventas.">No aplica</span>
+          {% elif c.en_sistema %}
+            <span class="csat-pill csat-pill--ok"><i class="fas fa-check" aria-hidden="true"></i> En sistema</span>
+          {% else %}
+            <span class="csat-pill csat-pill--warn"><i class="fas fa-circle-exclamation" aria-hidden="true"></i> Falta</span>
+          {% endif %}
+        </td>
+        <td class="csat-row-actions csat-nowrap">
+          {% if c.archivo %}
+            <a class="csat-icon-btn" href="{% url 'admin:ventas_solicituddescargasat_centro_xml' c.pk %}?ver=1" target="_blank" rel="noopener" title="Ver XML" aria-label="Ver XML de {{ c.serie }}{{ c.folio }}"><i class="fas fa-code" aria-hidden="true"></i></a>
+          {% endif %}
+          <button type="button" class="csat-icon-btn" data-validar-uuid="{{ c.uuid }}" title="Validar estado en el SAT" aria-label="Validar estado de {{ c.serie }}{{ c.folio }}"><i class="fas fa-shield-halved" aria-hidden="true"></i></button>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<nav class="csat-paginacion" aria-label="Páginas">
+  <span>{{ pagina.start_index }}–{{ pagina.end_index }} de {{ pagina.paginator.count|intcomma }}</span>
+  <span class="csat-resumen-spacer"></span>
+  <button type="button" class="csat-btn csat-btn--ghost csat-btn--sm" data-pagina="{% if pagina.has_previous %}{{ pagina.previous_page_number }}{% endif %}" {% if not pagina.has_previous %}disabled{% endif %}>
+    <i class="fas fa-chevron-left" aria-hidden="true"></i> Anterior
+  </button>
+  <span class="csat-pag-actual">Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+  <button type="button" class="csat-btn csat-btn--ghost csat-btn--sm" data-pagina="{% if pagina.has_next %}{{ pagina.next_page_number }}{% endif %}" {% if not pagina.has_next %}disabled{% endif %}>
+    Siguiente <i class="fas fa-chevron-right" aria-hidden="true"></i>
+  </button>
+</nav>
+{% else %}
+<div class="csat-empty">
+  <i class="fas fa-filter-circle-xmark" aria-hidden="true"></i>
+  <p><strong>Ningún CFDI coincide con estos filtros.</strong></p>
+  <p>Prueba con menos filtros o <button type="button" class="csat-link-btn" data-limpiar>límpialos todos</button>.</p>
+</div>
+{% endif %}

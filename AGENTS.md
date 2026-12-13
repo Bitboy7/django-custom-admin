@@ -23,6 +23,7 @@ Django 5.1 / Python 3.12+ / MySQL 8.0 / Redis. ERP-style admin for "Agrícola de
 | `ventas/`              | Sales, clients, accounts receivable, payment tracking                                 |
 | `capital_inversiones/` | Capital and investments                                                               |
 | `reportes/`            | AI executive reports, email dispatch                                                  |
+| `mcp_server/`          | Standalone read-only MCP report server (SQLAlchemy, no Django import)                  |
 
 ## Services layer
 
@@ -54,6 +55,22 @@ make up              # docker-compose up -d
 make migrate
 make setup-roles     # python manage.py setup_roles --create-roles
 ```
+
+## MCP report server (read-only)
+
+Standalone package in `mcp_server/` (no Django import). Connects to MySQL with the
+`mcp_readonly` user (SELECT-only) + code allowlist + SQL guard.
+
+```bash
+pip install -r requirements-mcp.txt
+mysql -u root -p < scripts/create_mcp_readonly_user.sql   # once per environment
+python -m mcp_server --transport stdio                    # local clients
+python -m mcp_server --transport http                     # requires MCP_HTTP_TOKEN
+pytest mcp_server/tests -p no:django -q
+```
+
+See `mcp_server/README.md` for env vars and client configuration. Follows
+`.agents/skills/backend-dev-guidelines/SKILL.md`.
 
 ## Django admin commands
 
@@ -103,12 +120,15 @@ python app/tests/test_ai_system.py
 ## Features to know
 
 - **Admin theme**: Uses **Jazzmin** (configured in settings.py, ~300 lines). NOT Django Unfold (README is misleading).
+- **Admin sidebar**: declared in one list, `SIDEBAR_SECTIONS` in `app/settings.py` (section, icon, links with their own view permission). All apps are in `hide_apps`; a new admin page or model needs a link there. Rules (tested in `app/tests/test_sidebar.py`): section names ≤ 16 chars and never equal to an installed app label in lowercase (Jazzmin would attach the links to that hidden app), links ≤ 21 chars and never named like their section, every registered model reachable. Section icons are applied by `base_site.html` (Jazzmin skips them for non-app groups).
+- **State colors in admin tables**: never inline `style="color:…"` in a `list_display` method; use `app/admin_estado.py` (`texto`, `insignia`, `punto`, `dinero`) with the five tones `ok / aviso / info / riesgo / neutro`. Colors are `--estado-*` tokens in `static/css/tokens.css` (AA in light and dark), classes in `static/css/tables.css`. Guarded by `AdminSinColoresEnLineaTest` in `ventas/tests.py`.
 - **2FA**: `django-two-factor-auth` + `django-otp`. All admin access requires TOTP setup. Login at `/account/login/`, redirected to `two_factor:login`.
 - **Brute-force protection**: `django-axes` — 5 attempts, 1h cooldown, locked per username+IP.
 - **Redis cache**: 3 logical DBs (default `/1`, sessions `/2`, static `/3`). Falls back to `LocMemCache` if `REDIS_URL` unset.
 - **i18n**: URLs use `i18n_patterns` (language prefix). PO files in `locale/{en,es,pt,de,fr}/LC_MESSAGES/`.
 - **Currency**: `django-money` with MXN default, US number format (`.` decimal, `,` thousands).
 - **Template tags**: in `gastos/templatetags/` and `ventas/templatetags/` (NOT in `app/`).
+- **Guided tours**: driver.js is vendored in `static/vendor/driverjs/` (no CDN). One script per page: `balance-tours.js` (balances), `asistente-tour.js`, `centro-sat-tour.js` (Centro SAT; walks the four tabs via `window.CentroSAT` from `centro-sat.js`). Each opens once per user (localStorage, versioned key) and again with `?guia=1` or the page's help button. Jest tests in `static/js/__tests__/` (`npx jest`).
 - **Static files**: WhiteNoise in production (`CompressedStaticFilesStorage`). CSS: `static/css/admin_custom.css` + Tailwind (no tailwind.config.js found).
 
 ## Docker dev quirks
@@ -142,6 +162,15 @@ python app/tests/test_ai_system.py
 
 ## Known issues
 
-- **C-01**: `ventas/views.py` views lack `@login_required` decorators (documented in `test_security.py`)
+- **C-01** (fixed): `ventas/views.py` now enforces `@login_required` + `@permission_required`; covered by `VentasAuthTests` in `test_security.py`
 - AI dependencies active in `requirements.txt` but commented out in `pyproject.toml` (build issue)
 - 3 standalone test scripts in `app/tests/` are NOT pytest-compatible
+
+## Security notes
+
+- Last review: 2026-12-11 (see `Docs/SECURITY_AUDIT_REPORT.md`, last section). No critical/high findings open.
+- ZIP uploads (`ventas/admin.py::_extraer_archivos`, `sat_descarga_service.extraer_xml`) must keep size/count limits (ZIP bombs). The `importar_cfdi_lote` CLI does not; use only trusted files.
+- `SiteConfiguration.custom_topbar_css` is rendered with `|safe` via `custom_topbar_css_safe` (neutralizes `<`); never render the raw field.
+- Assistant API errors expose `detalle` (technical cause) only to superusers (`_detalle_para`).
+- Any `|safe` inside `<script>` must go through `app.views._json_for_script`.
+- Pending infra checks: `pip-audit`/`npm audit`, axes real-IP behind proxy, `media/` not exposed by nginx.

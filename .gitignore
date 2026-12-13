@@ -411,3 +411,5 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 .DS_Store
+# Paquetes ZIP de la Descarga Masiva del SAT (CFDI con datos fiscales)
+media/sat/

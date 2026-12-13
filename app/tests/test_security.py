@@ -19,6 +19,7 @@ from django.test import TestCase, Client
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import translation
+from app.tests.otp_helpers import login_verificado
 
 
 # ---------------------------------------------------------------------------
@@ -44,7 +45,7 @@ class AuthEnforcementTests(BaseSecurityTest):
     Verifica que todos los endpoints protegidos redirijan a login
     cuando el usuario no está autenticado.
 
-    Hallazgos relacionados: C-01 (ventas sin @login_required).
+    Hallazgos relacionados: C-01 (corregido).
     """
 
     def _assert_requires_login(self, url, method='get', data=None):
@@ -116,56 +117,67 @@ class AuthEnforcementTests(BaseSecurityTest):
 
 
 # ---------------------------------------------------------------------------
-# A01 — Línea base: Módulo ventas actualmente sin @login_required
-# (HALLAZGO CRÍTICO C-01 del informe de seguridad)
+# A01 — Módulo ventas: hallazgo C-01 corregido (login obligatorio)
 # ---------------------------------------------------------------------------
 
-class VentasAuthBaselineTests(BaseSecurityTest):
-    """
-    Documenta el estado actual de las vistas de ventas que no tienen
-    @login_required. Estos tests registran el hallazgo C-01.
-
-    NOTA: Cuando se corrija el hallazgo C-01 (agregar @login_required),
-    estos tests DEBEN actualizarse para verificar que retornan 302 → login.
-    """
+class VentasAuthTests(BaseSecurityTest):
+    """Hallazgo C-01 corregido: las vistas de ventas redirigen a login."""
 
     def setUp(self):
         super().setUp()
-        # No re-lanzar excepciones del servidor; queremos ver el código HTTP real
         self.client.raise_request_exception = False
 
-    def test_ventas_anticipos_lista_sin_login(self):
-        """
-        HALLAZGO C-01: lista_anticipos es accesible sin autenticación.
-        Estado actual: retorna 200. Estado esperado tras corrección: 302.
-        """
-        response = self.client.get('/en/ventas/anticipos/')
-        self.assertNotIn(
-            response.status_code, [401, 403],
-            "HALLAZGO C-01: lista_anticipos no requiere autenticación."
-        )
-        # Cuando se corrija, cambiar a: self.assertEqual(response.status_code, 302)
+    def _assert_login_redirect(self, url):
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn('login', response.get('Location', '').lower())
 
-    def test_ventas_balances_sin_login(self):
-        """
-        HALLAZGO C-01: ventas_balances es accesible sin autenticación.
-        """
-        response = self.client.get('/en/ventas/balances/')
-        self.assertNotIn(response.status_code, [401, 403])
+    def test_ventas_anticipos_lista_requiere_login(self):
+        self._assert_login_redirect('/en/ventas/anticipos/')
 
-    def test_ventas_reporte_cobranza_sin_login(self):
-        """
-        HALLAZGO C-01: reporte_cobranza_global es accesible sin autenticación.
-        """
-        response = self.client.get('/en/ventas/reporte-cobranza/')
-        self.assertNotIn(response.status_code, [401, 403])
+    def test_ventas_balances_requiere_login(self):
+        self._assert_login_redirect('/en/ventas/balances/')
 
-    def test_ventas_crear_anticipo_sin_login(self):
-        """
-        HALLAZGO C-01: crear_anticipo (GET) no requiere autenticación.
-        """
-        response = self.client.get('/en/ventas/anticipos/crear/')
-        self.assertNotIn(response.status_code, [401, 403])
+    def test_ventas_reporte_cobranza_requiere_login(self):
+        self._assert_login_redirect('/en/ventas/reporte-cobranza/')
+
+    def test_ventas_crear_anticipo_requiere_login(self):
+        self._assert_login_redirect('/en/ventas/anticipos/crear/')
+
+
+class HardeningTests(BaseSecurityTest):
+    """Auditoría de seguridad dic-2026: CSS del topbar, ZIP bombs, detalle del asistente."""
+
+    def test_css_topbar_neutraliza_cierre_de_style(self):
+        from auditoria.models import SiteConfiguration
+        cfg = SiteConfiguration(custom_topbar_css='a{} </style><script>x</script>')
+        self.assertNotIn('<', cfg.custom_topbar_css_safe)
+
+    def test_css_topbar_rechaza_menor_que_en_clean(self):
+        from django.core.exceptions import ValidationError
+        from auditoria.models import SiteConfiguration
+        with self.assertRaises(ValidationError):
+            SiteConfiguration(custom_topbar_css='</style>').clean()
+
+    def test_extraer_archivos_rechaza_zip_demasiado_grande(self):
+        import io, zipfile
+        from unittest import mock
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from ventas import admin as ventas_admin
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, 'w') as zf:
+            zf.writestr('a.xml', b'<x/>')
+        archivo = SimpleUploadedFile('lote.zip', buf.getvalue())
+        with mock.patch.object(ventas_admin, 'MAX_BYTES_DESCOMPRIMIDOS', 1):
+            with self.assertRaises(ValueError):
+                ventas_admin._extraer_archivos([archivo])
+
+    def test_asistente_detalle_solo_superusuario(self):
+        from types import SimpleNamespace
+        from app.assistant_views import _detalle_para
+        exc = RuntimeError('GOOGLE_API_KEY faltante')
+        self.assertIsNone(_detalle_para(SimpleNamespace(user=SimpleNamespace(is_superuser=False)), exc))
+        self.assertEqual(_detalle_para(SimpleNamespace(user=SimpleNamespace(is_superuser=True)), exc), 'GOOGLE_API_KEY faltante')
 
 
 # ---------------------------------------------------------------------------
@@ -173,22 +185,12 @@ class VentasAuthBaselineTests(BaseSecurityTest):
 # ---------------------------------------------------------------------------
 
 class CatalogoPublicBaselineTests(BaseSecurityTest):
-    """
-    Documenta que el catálogo es actualmente público.
-    Hallazgo M-02 del informe de seguridad.
-    """
+    """Hallazgo M-02 corregido: el catálogo ya exige sesión."""
 
-    def setUp(self):
-        super().setUp()
-        self.client.raise_request_exception = False
-
-    def test_catalogo_list_es_publico(self):
-        """HALLAZGO M-02: /catalogo/ es accesible sin autenticación."""
+    def test_catalogo_list_requiere_login(self):
         response = self.client.get('/en/catalogo/')
-        self.assertNotIn(
-            response.status_code, [401, 403],
-            "Línea base: catálogo actualmente público. Ver hallazgo M-02."
-        )
+        self.assertEqual(response.status_code, 302)
+        self.assertIn('login', response.get('Location', '').lower())
 
 
 # ---------------------------------------------------------------------------
@@ -211,7 +213,7 @@ class CSRFProtectionTests(BaseSecurityTest):
     def setUp(self):
         super().setUp()
         self.csrf_client = Client(enforce_csrf_checks=True)
-        self.csrf_client.force_login(self.user)
+        login_verificado(self.csrf_client, self.user)
 
     def test_csrf_guardar_gasto_factura(self):
         """POST sin token CSRF a guardar-gasto-factura debe retornar 403."""
@@ -279,7 +281,7 @@ class RBACTests(BaseSecurityTest):
 
     def test_operador_no_accede_a_admin(self):
         """Usuario sin is_staff no puede acceder al dashboard de admin."""
-        self.client.force_login(self.operador)
+        login_verificado(self.client, self.operador)
         response = self.client.get('/en/admin/')
         # El admin redirige a login si no es staff
         self.assertIn(response.status_code, [302, 403])
@@ -288,7 +290,7 @@ class RBACTests(BaseSecurityTest):
 
     def test_vendedor_no_puede_exportar_reporte_completo(self):
         """Staff sin is_admin no puede exportar el reporte completo."""
-        self.client.force_login(self.vendedor)
+        login_verificado(self.client, self.vendedor)
         response = self.client.post('/en/export-full-report/')
         self.assertIn(
             response.status_code, [302, 403],
@@ -297,13 +299,13 @@ class RBACTests(BaseSecurityTest):
 
     def test_superuser_puede_acceder_al_admin(self):
         """El superusuario sí debe acceder al panel de admin."""
-        self.client.force_login(self.superuser)
+        login_verificado(self.client, self.superuser)
         response = self.client.get('/en/admin/')
         self.assertEqual(response.status_code, 200)
 
     def test_superuser_puede_acceder_a_capital(self):
         """El superusuario debe acceder al dashboard de capital inversiones."""
-        self.client.force_login(self.superuser)
+        login_verificado(self.client, self.superuser)
         response = self.client.get('/en/capital-inversiones/dashboard/')
         self.assertIn(response.status_code, [200, 302],
                       "Superusuario debe poder acceder al dashboard de capital")
@@ -313,7 +315,7 @@ class RBACTests(BaseSecurityTest):
         Usuario autenticado (aunque sin permisos específicos) accede a vistas
         que solo requieren @login_required.
         """
-        self.client.force_login(self.operador)
+        login_verificado(self.client, self.operador)
         response = self.client.get('/en/balances/')
         # Con @login_required, cualquier usuario autenticado debería pasar
         self.assertNotEqual(
@@ -340,7 +342,7 @@ class SecurityHeadersTests(BaseSecurityTest):
 
     def setUp(self):
         super().setUp()
-        self.client.force_login(self.admin_user)
+        login_verificado(self.client, self.admin_user)
 
     def test_x_frame_options_en_admin(self):
         """
@@ -405,7 +407,7 @@ class FileUploadSecurityTests(BaseSecurityTest):
 
     def setUp(self):
         super().setUp()
-        self.client.force_login(self.user)
+        login_verificado(self.client, self.user)
 
     _mock_invoice_result = {
         'proveedor': 'Proveedor Test', 'rfc': 'TEST000000', 'fecha': '2024-01-01',
@@ -472,7 +474,7 @@ class SQLInjectionTests(BaseSecurityTest):
 
     def setUp(self):
         super().setUp()
-        self.client.force_login(self.user)
+        login_verificado(self.client, self.user)
 
     SQL_PAYLOADS = [
         "' OR '1'='1",
@@ -511,3 +513,134 @@ class SQLInjectionTests(BaseSecurityTest):
                     {'from': payload, 'to': payload, 'amount': payload}
                 )
                 self.assertNotEqual(response.status_code, 500)
+
+
+# ---------------------------------------------------------------------------
+# A07 — 2FA obligatorio (OTPRequiredMiddleware)
+# ---------------------------------------------------------------------------
+
+class OTPEnforcementTests(BaseSecurityTest):
+    """Una sesión sin OTP verificado no entra al admin ni a las vistas propias."""
+
+    @classmethod
+    def setUpTestData(cls):
+        from django.contrib.auth.models import Permission
+        cls.staff = User.objects.create_user(
+            username='staff_otp', password='TestPass123!', is_staff=True,
+        )
+        cls.staff.user_permissions.add(
+            Permission.objects.get(codename='view_ventas', content_type__app_label='ventas')
+        )
+        cls.superuser = User.objects.create_superuser(
+            username='super_otp', password='SuperPass123!'
+        )
+
+    def test_sin_dispositivo_va_a_configurar_2fa(self):
+        self.client.force_login(self.staff)
+        for url in ('/en/admin/', '/en/ventas/balances/', '/en/capital-inversiones/dashboard/'):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 302)
+                self.assertIn('two_factor/setup', response['Location'])
+
+    def test_con_dispositivo_sin_verificar_vuelve_al_login(self):
+        from django_otp.plugins.otp_totp.models import TOTPDevice
+        TOTPDevice.objects.create(user=self.superuser, name='tel', confirmed=True)
+        self.client.force_login(self.superuser)
+        response = self.client.get('/en/admin/')
+        self.assertEqual(response.status_code, 302)
+        self.assertIn('/account/login/', response['Location'])
+        # La sesión a medias se cierra.
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_peticion_ajax_sin_verificar_recibe_403_json(self):
+        self.client.force_login(self.staff)
+        response = self.client.get(
+            '/en/ventas/balances/', HTTP_X_REQUESTED_WITH='XMLHttpRequest'
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json()['error'], 'requiere_2fa')
+
+    def test_configuracion_de_2fa_sigue_accesible(self):
+        self.client.force_login(self.staff)
+        response = self.client.get('/account/two_factor/setup/')
+        self.assertEqual(response.status_code, 200)
+
+    def test_sesion_verificada_entra(self):
+        login_verificado(self.client, self.superuser)
+        self.assertEqual(self.client.get('/en/admin/').status_code, 200)
+
+
+# ---------------------------------------------------------------------------
+# A01 — Permisos por rol en vistas fuera del admin
+# ---------------------------------------------------------------------------
+
+class PermisosPorRolTests(BaseSecurityTest):
+    """Iniciar sesión no basta: cada vista exige el permiso de su módulo."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.operador = User.objects.create_user(
+            username='operador_perm', password='TestPass123!'
+        )
+
+    def setUp(self):
+        super().setUp()
+        login_verificado(self.client, self.operador)
+
+    def test_capital_inversiones_exige_permiso(self):
+        for url in (
+            '/en/capital-inversiones/dashboard/',
+            '/en/capital-inversiones/reporte/sucursal/',
+            '/en/capital-inversiones/reporte/categoria/',
+            '/en/capital-inversiones/reporte/rendimientos/',
+            '/en/capital-inversiones/api/balance-mensual/',
+            '/en/capital-inversiones/api/distribucion-categorias/',
+        ):
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 403)
+
+    def test_registrar_gastos_exige_permiso(self):
+        for url in (
+            '/en/ingresar-factura/',
+            '/en/guardar-gasto-factura/',
+            '/en/guardar-gastos-estado-cuenta/',
+        ):
+            with self.subTest(url=url):
+                self.assertEqual(self.client.post(url).status_code, 403)
+
+
+# ---------------------------------------------------------------------------
+# A03 — XSS almacenado
+# ---------------------------------------------------------------------------
+
+class XSSAlmacenadoTests(BaseSecurityTest):
+    PAYLOAD = '</script><script>alert(1)</script><img src=x onerror=alert(2)>'
+
+    def test_datos_del_dashboard_no_cierran_el_script(self):
+        import json
+        from app.views import _json_for_script
+        salida = _json_for_script([self.PAYLOAD, 'Fletes & maniobras'])
+        self.assertNotIn('<', salida)
+        self.assertNotIn('>', salida)
+        self.assertEqual(json.loads(salida), [self.PAYLOAD, 'Fletes & maniobras'])
+
+    def test_resumen_ia_se_escapa_en_el_admin(self):
+        import json
+        from types import SimpleNamespace
+        from django.contrib import admin as django_admin
+        from reportes.admin import ReporteEjecutivoAdmin
+        from reportes.models import ReporteEjecutivo
+
+        model_admin = ReporteEjecutivoAdmin(ReporteEjecutivo, django_admin.site)
+        resumen = json.dumps({
+            'resumen_ejecutivo': self.PAYLOAD,
+            'alertas': [self.PAYLOAD],
+            'recomendaciones': [self.PAYLOAD],
+            'kpis': {'semaforo_financiero': self.PAYLOAD, 'prioridad': self.PAYLOAD},
+        })
+        for contenido in (resumen, self.PAYLOAD):
+            with self.subTest(json_valido=contenido is resumen):
+                html = model_admin.resumen_ia_renderizado(SimpleNamespace(resumen_ia=contenido))
+                self.assertNotIn('<script>', html)
+                self.assertNotIn('<img', html)

@@ -5,6 +5,8 @@ Servicio de cache para cuentas por cobrar.
 Gestiona el cache de métricas y datos calculados para mejorar performance.
 """
 
+import hashlib
+
 from django.core.cache import cache
 from django.db import models
 from django.db.models import Sum, Count, Avg, Max, Q, F
@@ -685,13 +687,30 @@ class ConciliacionCache:
         except Exception:
             return 1
 
+    @staticmethod
+    def _clientes_token(cliente_id) -> str:
+        """Parte de la key para uno o varios clientes (``'all'`` si ninguno).
+
+        Acepta un id o una colección de ids; listas largas se resumen con un
+        hash para no generar keys enormes.
+        """
+        if not cliente_id:
+            return 'all'
+        if isinstance(cliente_id, (list, tuple, set, frozenset)):
+            ids = sorted({int(c) for c in cliente_id})
+            token = '-'.join(str(c) for c in ids)
+            if len(token) > 64:
+                token = 'h' + hashlib.sha1(token.encode()).hexdigest()
+            return token
+        return str(cliente_id)
+
     @classmethod
     def _make_key(
         cls, fecha_inicio, fecha_fin, cliente_id=None, sucursal_id=None
     ) -> str:
         ini = fecha_inicio.isoformat() if fecha_inicio else 'all'
         fin = fecha_fin.isoformat() if fecha_fin else 'all'
-        cli = cliente_id or 'all'
+        cli = cls._clientes_token(cliente_id)
         suc = sucursal_id or 'all'
         return f'{cls.PREFIX}_v{cls._version()}_{ini}_{fin}_{cli}_{suc}'
 

@@ -1,0 +1,54 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static %}
+{% comment %}
+  Base de las páginas de verificación en dos pasos.
+
+  Usa el marco del admin (barra superior, tema, pie) pero sin barra lateral:
+  quien llega aquí sin verificar no puede navegar el sistema, y quien ya está
+  verificado está en una tarea de seguridad que conviene terminar sin
+  distracciones.
+{% endcomment %}
+
+{% block title %}{% block tf_title %}{% trans "Verificación en dos pasos" %}{% endblock %} | {{ site_title|default:"Agrícola de la Costa" }}{% endblock %}
+
+{% block bodyclass %}tf-page{% endblock %}
+
+{% block extrastyle %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'css/two_factor.css' %}">
+{% endblock %}
+
+{% block sidebar %}{% endblock %}
+{% block breadcrumbs %}{% endblock %}
+
+{% block content %}
+<div class="tf-shell">
+  <section class="tf-card{% block tf_card_class %}{% endblock %}" aria-labelledby="tf-title">
+    <header class="tf-head">
+      <span class="tf-head-ico" aria-hidden="true"><i class="fas {% block tf_icon %}fa-shield-halved{% endblock %}"></i></span>
+      <div class="tf-head-text">
+        <h1 class="tf-title" id="tf-title">{% block tf_heading %}{% trans "Verificación en dos pasos" %}{% endblock %}</h1>
+        <p class="tf-sub">{% block tf_subtitle %}{% endblock %}</p>
+      </div>
+    </header>
+    {% block tf_steps %}{% endblock %}
+    <div class="tf-body">
+      {% block tf_body %}{% endblock %}
+    </div>
+    {% block tf_foot %}{% endblock %}
+  </section>
+
+  {% if request.user.is_authenticated and not request.user.is_verified %}
+  <form class="tf-signout" method="post" action="{% url 'admin:logout' %}">
+    {% csrf_token %}
+    <span>{% blocktrans with user=request.user.get_username %}Sesión iniciada como {{ user }}.{% endblocktrans %}</span>
+    <button type="submit">{% trans "Cerrar sesión" %}</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block extrajs %}
+{{ block.super }}
+<script src="{% static 'js/two_factor.js' %}" defer></script>
+{% endblock %}

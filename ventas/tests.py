@@ -127,6 +127,38 @@ class VentasAdminDisplayTest(SimpleTestCase):
         self.assertIn('fas fa-check', html)
         self.assertNotIn('✓', html)
 
+    def test_id_es_el_indice_y_fecha_se_llama_emision(self):
+        self.assertEqual(self.model_admin.list_display[:2], ('id', 'get_fecha_emision'))
+        self.assertEqual(self.model_admin.list_display_links, ('id',))
+        self.assertEqual(self.model_admin.get_fecha_emision.short_description, 'Fecha emisión')
+        self.assertEqual(self.model_admin.get_fecha_emision.admin_order_field, 'fecha_salida_manifiesto')
+
+    def test_estado_cobranza_usa_insignia_del_sistema(self):
+        # Una segunda definición con colores en línea pisaba esta.
+        venta = SimpleNamespace(
+            estado_cobranza='Parcial',
+            get_estado_cobranza_display=lambda: 'Parcialmente Pagado',
+        )
+
+        html = str(self.model_admin.get_estado_cobranza(venta))
+
+        self.assertIn('sales-badge--partial', html)
+        self.assertNotIn('style=', html)
+
+
+class AdminSinColoresEnLineaTest(SimpleTestCase):
+    """Las columnas de las tablas usan app/admin_estado.py, no colores sueltos."""
+
+    def test_list_display_sin_colores_en_linea(self):
+        import re
+        from pathlib import Path
+        base = Path(__file__).resolve().parent.parent
+        patron = re.compile(r'style="color:\s*(\{\}|green|red|orange|blue|darkred|darkorange|navy|gray)')
+        for ruta in ('ventas/admin.py', 'gastos/admin.py', 'capital_inversiones/admin.py',
+                     'reportes/admin.py', 'app/admin.py'):
+            texto = (base / ruta).read_text(encoding='utf-8')
+            self.assertEqual(patron.findall(texto), [], ruta)
+
 
 class CFDIUploadLimitsTest(SimpleTestCase):
 
@@ -1241,7 +1273,7 @@ class CFDIImportServiceTest(ReporteCobranzaBaseTest):
         self.assertNotEqual(documento.venta_id, venta_anterior.pk)
         self.assertEqual(documento.cfdi_relacionado_id, documento_sustituido.pk)
 
-    def test_importar_rep_con_doctos_de_varias_ventas_requiere_revision(self):
+    def test_importar_rep_con_doctos_de_varias_ventas_crea_un_pago_por_factura(self):
         cliente = self._cliente('Cliente REP varias ventas')
         venta_uno = self._venta_credito(cliente, '162480.00')
         DocumentoCFDI.objects.create(
@@ -1277,13 +1309,21 @@ class CFDIImportServiceTest(ReporteCobranzaBaseTest):
             parsed, cliente=cliente, cuenta=self.cuenta,
         )
 
-        self.assertIsNone(pago)
+        # Cada DoctoRelacionado genera su propio PagoVenta con el ImpPagado
+        # exacto; el REP no se asigna a una sola venta.
+        self.assertEqual(
+            sorted(p.monto_pago.amount for p in pago),
+            [Decimal('500.00'), Decimal('162480.00')],
+        )
         self.assertIsNone(documento.venta_id)
         self.assertEqual(
             documento.detalle_complemento['vinculo_pago']['estado'],
-            'multiples_ventas_revision',
+            'pagos_por_documento',
         )
-        self.assertEqual(PagoVenta.objects.filter(venta__cliente=cliente).count(), 0)
+        venta_uno.refresh_from_db()
+        venta_dos.refresh_from_db()
+        self.assertEqual(venta_uno.estado_cobranza, 'Pagado')
+        self.assertEqual(venta_dos.estado_cobranza, 'Pagado')
 
     def test_pago_20_sin_factura_relacionada_se_conserva_pendiente(self):
         cliente = self._cliente('EMSEGA MARKET sin factura')
@@ -1505,6 +1545,18 @@ class CFDIImportServiceTest(ReporteCobranzaBaseTest):
             '_receptor_nombre': 'GRUPO KARYCY',
             '_receptor_rfc': 'GKA971127HY7',
         }
+
+        self.assertEqual(match_cliente(parsed), cliente)
+
+    def test_match_cliente_palabra_suelta_no_asigna_cliente(self):
+        self._cliente('COMERCIALIZADORA DE MANGOS LOS GORDITOS')
+        parsed = {'_receptor_nombre': 'COMERCIALIZADORA DE FRUTAS NATA'}
+
+        self.assertIsNone(match_cliente(parsed))
+
+    def test_match_cliente_nombre_completo_ignora_acentos_y_puntuacion(self):
+        cliente = self._cliente('Comercializadora de Frutas Ñata, S.A.')
+        parsed = {'_receptor_nombre': 'COMERCIALIZADORA DE FRUTAS NATA S A'}
 
         self.assertEqual(match_cliente(parsed), cliente)
 
@@ -3315,6 +3367,34 @@ class ConciliacionSaldoYCacheTest(ReporteCobranzaBaseTest):
 
         self.assertEqual([f['cliente'].pk for f in filas], [cliente_a.pk])
 
+    def test_conciliacion_global_filtra_por_varios_clientes(self):
+        """``cliente_ids`` permite ver la conciliación de varios clientes."""
+        from ventas.services.conciliacion_service import conciliacion_global
+
+        cliente_a = self._cliente('Cliente Multi A')
+        self._cliente('Cliente Multi B')
+        cliente_c = self._cliente('Cliente Multi C')
+
+        filas = conciliacion_global(cliente_ids=[cliente_c.pk, cliente_a.pk, 'x'])
+
+        self.assertEqual(
+            [f['cliente'].pk for f in filas], [cliente_a.pk, cliente_c.pk]
+        )
+
+    def test_conciliacion_cache_distingue_conjuntos_de_clientes(self):
+        """La key del cache depende del conjunto (sin importar orden)."""
+        from ventas.services.cache_service import ConciliacionCache
+
+        k1 = ConciliacionCache._make_key(None, None, cliente_id=(3, 1))
+        k2 = ConciliacionCache._make_key(None, None, cliente_id=[1, 3])
+        k3 = ConciliacionCache._make_key(None, None, cliente_id=(1,))
+        k4 = ConciliacionCache._make_key(None, None, cliente_id=())
+        self.assertEqual(k1, k2)
+        self.assertNotEqual(k1, k3)
+        self.assertIn('_all_', k4)
+        largo = ConciliacionCache._make_key(None, None, cliente_id=range(1000, 1100))
+        self.assertLess(len(largo), 200)
+
     def test_conciliacion_global_cachea_por_rango(self):
         """La segunda llamada con el mismo rango no recalcula por cliente: solo
         reevalúa la lista de clientes (1 consulta) y rehidrata desde el cache."""
@@ -4124,6 +4204,28 @@ class ReportesExportTest(ReporteCobranzaBaseTest):
         nc = next(i for i in datos['incidencias'] if i['tipo'] == 'Nota de Crédito sin venta')
         self.assertIn('sin UUID', nc['accion'])
 
+    def test_reporte_conciliacion_con_varios_clientes(self):
+        datos, filtros = self._cliente_admin()._conciliacion_reporte(
+            self._request(
+                f'cliente_id={self.cliente_a.pk}&cliente_id={self.cliente_b.pk}'
+            )
+        )
+        etiqueta, valor = filtros[0]
+        self.assertEqual(etiqueta, 'Clientes (2)')
+        self.assertIn(self.cliente_a.nombre, valor)
+        self.assertIn(self.cliente_b.nombre, valor)
+
+        contexto = self._cliente_admin()._conciliacion_filtrada(
+            self._request(
+                f'cliente_id={self.cliente_a.pk}&cliente_id={self.cliente_b.pk}'
+            )
+        )
+        self.assertEqual(
+            {f['cliente'].pk for f in contexto['filas']},
+            {self.cliente_a.pk, self.cliente_b.pk},
+        )
+        self.assertTrue(contexto['filtros_activos'])
+
     def test_descargas_de_conciliacion(self):
         import io
         import openpyxl
@@ -4140,3 +4242,4 @@ class ReportesExportTest(ReporteCobranzaBaseTest):
             'Cobros contado-sin REP', 'Aplicaciones REP',
         ])
         self.assertTrue(pdf.content.startswith(b'%PDF'))
+

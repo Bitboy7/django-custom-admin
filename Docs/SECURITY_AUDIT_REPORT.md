@@ -1239,3 +1239,26 @@ No se realizaron pruebas de penetración activas ni análisis dinámico (DAST).
 ---
 
 _Generado el 2 de abril de 2026 — Para uso interno. Contiene información sensible sobre la arquitectura de seguridad del sistema._
+
+---
+
+## Actualización — Revisión de seguridad del 11 de diciembre de 2026
+
+Revisión por muestreo (config, autorización, inyección, XSS, XML/ZIP, secretos, contenedor, asistente IA).
+**Sin hallazgos críticos ni altos.** Se corrigieron los hallazgos menores:
+
+| ID | Severidad | Hallazgo | Estado |
+| -- | --------- | -------- | ------ |
+| C-01 | — | Vistas de `ventas` sin `@login_required` | ✅ Ya corregido (login + permisos); tests actualizados en `test_security.py` |
+| VULN-001 | Media | Importación manual de ZIP en `ventas/admin.py` sin límites (ZIP bomb) | ✅ Límites de archivos, tamaño descomprimido y tamaño por XML (mismos del servicio SAT) |
+| VULN-002 | Baja | `custom_topbar_css\|safe` permitía cerrar `<style>` | ✅ `SiteConfiguration.clean()` rechaza `<` y la plantilla usa `custom_topbar_css_safe` |
+| VULN-003 | Baja | El asistente devolvía `str(exc)` (variables de entorno, rutas) a cualquier staff | ✅ `detalle` solo para superusuarios |
+| VERIFY-001 | Baja | `insertar_productor` / `listar_productores` sin login (código muerto) | ✅ Eliminadas |
+
+### Pendientes de verificar (infraestructura)
+
+- Confirmar que nginx no exponga `media/` local y que los comprobantes/CFDI en R2 sean privados (URLs firmadas).
+- Revisar que `django-axes` obtenga la IP real detrás de nginx/Cloudflare (`AXES_IPWARE_*`).
+- Ejecutar `pip-audit -r requirements.txt` y `npm audit` (no estaban instalados en la revisión).
+- `importar_cfdi_lote` (comando CLI de operador) abre ZIP sin límites; aceptable solo con archivos de confianza.
+- Si se añade un webhook en `whatsapp/`, validar firma y evitar `csrf_exempt` sin verificación.

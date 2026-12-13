@@ -15,6 +15,7 @@ from datetime import date, timedelta
 from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
 from django.utils import translation
+from app.tests.otp_helpers import login_verificado
 from djmoney.money import Money
 
 from catalogo.models import Pais, Estado, Sucursal
@@ -91,13 +92,13 @@ class AdminDashboardIntegrationTest(BaseIntegrationTest):
 
     def test_admin_dashboard_carga_para_superuser(self):
         """El dashboard del admin debe cargar con status 200 para superuser."""
-        self.client.force_login(self.admin_user)
+        login_verificado(self.client, self.admin_user)
         response = self.client.get('/en/admin/')
         self.assertEqual(response.status_code, 200)
 
     def test_admin_dashboard_muestra_apps_registradas(self):
         """El admin debe listar las apps instaladas (gastos, ventas, catalogo)."""
-        self.client.force_login(self.admin_user)
+        login_verificado(self.client, self.admin_user)
         response = self.client.get('/en/admin/')
         content = response.content.decode()
         # Jazzmin muestra los nombres de las apps en el sidebar
@@ -105,19 +106,19 @@ class AdminDashboardIntegrationTest(BaseIntegrationTest):
 
     def test_admin_gastos_lista_accesible(self):
         """La lista de gastos en admin debe ser accesible para superuser."""
-        self.client.force_login(self.admin_user)
+        login_verificado(self.client, self.admin_user)
         response = self.client.get('/en/admin/gastos/gastos/')
         self.assertEqual(response.status_code, 200)
 
     def test_admin_catalogo_sucursal_accesible(self):
         """La lista de sucursales en admin debe ser accesible."""
-        self.client.force_login(self.admin_user)
+        login_verificado(self.client, self.admin_user)
         response = self.client.get('/en/admin/catalogo/sucursal/')
         self.assertEqual(response.status_code, 200)
 
     def test_admin_auditoria_log_accesible(self):
         """El log de auditoría debe ser accesible (read-only) en admin."""
-        self.client.force_login(self.admin_user)
+        login_verificado(self.client, self.admin_user)
         response = self.client.get('/en/admin/auditoria/logactividad/')
         self.assertEqual(response.status_code, 200)
 
@@ -156,7 +157,7 @@ class BalancesViewIntegrationTest(BaseIntegrationTest):
 
     def test_balances_view_carga_con_autenticacion(self):
         """La vista /balances/ debe cargar para un usuario con permiso de ventas."""
-        self.client.force_login(self.admin_user)
+        login_verificado(self.client, self.admin_user)
         response = self.client.get('/en/balances/')
         self.assertIn(response.status_code, [200, 302])
 
@@ -167,7 +168,7 @@ class BalancesViewIntegrationTest(BaseIntegrationTest):
 
     def test_balances_view_acepta_parametros_filtro(self):
         """La vista de balances acepta parámetros de año y sucursal sin crashear."""
-        self.client.force_login(self.admin_user)
+        login_verificado(self.client, self.admin_user)
         response = self.client.get('/en/balances/', {
             'year': date.today().year,
             'sucursal_id': self.sucursal.id
@@ -189,7 +190,7 @@ class CurrencyAPIIntegrationTest(BaseIntegrationTest):
 
     def setUp(self):
         super().setUp()
-        self.client.force_login(self.admin_user)
+        login_verificado(self.client, self.admin_user)
 
     def test_currency_api_requiere_autenticacion(self):
         """La API de moneda no debe responder a requests no autenticados."""
@@ -253,7 +254,7 @@ class AuditoriaIntegrationTest(BaseIntegrationTest):
         Los accesos al admin son registrados por AdminAuditMiddleware.
         Verifica que el middleware no genere errores.
         """
-        self.client.force_login(self.admin_user)
+        login_verificado(self.client, self.admin_user)
         # Acceder a una lista del admin (triggea AdminAuditMiddleware)
         response = self.client.get('/en/admin/catalogo/sucursal/')
         self.assertNotEqual(response.status_code, 500)

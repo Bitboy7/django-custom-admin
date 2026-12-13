@@ -17,7 +17,7 @@ langchain-google-genai==1.0.10
 langchain-openai
 google-generativeai==0.7.2
 pypdf==5.1.0
-pydantic==2.9.2
+pydantic>=2.11,<3
 pyyaml==6.0.2
 gunicorn
 whitenoise
@@ -38,8 +38,11 @@ django-two-factor-auth==1.18.1
 django-axes==8.3.1
 qrcode[pil]==8.2
 django-formtools==2.5.1
+# Parseo seguro de XML CFDI (entidades externas / expansión de entidades)
+defusedxml==0.7.1
 # Predicciones y forecasting
 scikit-learn>=1.5.0
 # Pinned CPU combination: avoids the Paddle oneDNN/PIR crash on Python 3.12.
 paddlepaddle==3.2.2
 paddleocr==3.4.1
+satcfdi==4.9.24

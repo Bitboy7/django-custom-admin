@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "static/css/login.css"
+        ],
+        "createdAt": "2026-12-01T06:56:28.770Z",
+        "reason": "Model triage: L150 is the bottom underline focus indicator of an underline-style input (.auth-field::after), the Microsoft sign-in input pattern the user requested; not a side accent on a card"
+      }
+    ]
+  }
+}

@@ -56,6 +56,10 @@ INGRESOS_VENTA = [
     'otros_ingresos',
 ]
 
+# Documentos que reducen el saldo por cobrar. Un descuento se concilia como un
+# crédito más: se suma en la columna de notas de crédito y resta del saldo.
+CREDITOS_VENTA = ['nota_credito', 'descuento']
+
 
 def _sum_por_moneda(docs, subtipos):
     resultado = defaultdict(float)
@@ -304,7 +308,7 @@ def _saldo_insoluto_estimado_venta(venta, moneda, fecha_fin=None):
         monto = _decimal(doc.monto.amount)
         if doc.subtipo in INGRESOS_VENTA or doc.subtipo == 'nota_cargo':
             saldo += monto
-        elif doc.subtipo == 'nota_credito':
+        elif doc.subtipo in CREDITOS_VENTA:
             saldo -= monto
     return max(Decimal('0'), saldo)
 
@@ -676,7 +680,7 @@ def _calcular_sin_memo(
     detalle = {
         'facturado': _sum_por_moneda(docs, INGRESOS_VENTA),
         'notas_cargo': _sum_por_moneda(docs, ['nota_cargo']),
-        'notas_credito': _sum_por_moneda(docs, ['nota_credito']),
+        'notas_credito': _sum_por_moneda(docs, CREDITOS_VENTA),
         'recibos_pago': {
             moneda: float(monto) for moneda, monto in rep_por_moneda.items()
         },
@@ -931,27 +935,47 @@ def _rehidratar_fila(fila, cliente):
     return fila
 
 
+def _normalizar_cliente_ids(cliente_id=None, cliente_ids=None):
+    """Une ``cliente_id`` (legado) y ``cliente_ids`` en una tupla ordenada y
+    sin duplicados de enteros positivos. Tupla vacía = todos los clientes."""
+    valores = list(cliente_ids or [])
+    if cliente_id:
+        valores.append(cliente_id)
+    ids = set()
+    for valor in valores:
+        try:
+            entero = int(valor)
+        except (TypeError, ValueError):
+            continue
+        if entero > 0:
+            ids.add(entero)
+    return tuple(sorted(ids))
+
+
 def conciliacion_global(
-    fecha_inicio=None, fecha_fin=None, cliente_id=None, sucursal_id=None
+    fecha_inicio=None, fecha_fin=None, cliente_id=None, sucursal_id=None,
+    cliente_ids=None,
 ):
     """Conciliación de los clientes activos (opcionalmente por periodo).
 
-    ``cliente_id`` limita el resultado a un cliente. ``sucursal_id`` limita a
-    documentos y pagos de esa sucursal. El resultado se cachea por rango de
-    fechas, cliente y sucursal (``ConciliacionCache``) para evitar recalcular
-    la conciliación de cada cliente en cada carga. Al leer del cache se
-    rehidrata cada fila con su cliente actual.
+    ``cliente_ids`` (o ``cliente_id`` por compatibilidad) limita el resultado
+    a uno o varios clientes. ``sucursal_id`` limita a documentos y pagos de
+    esa sucursal. El resultado se cachea por rango de fechas, clientes y
+    sucursal (``ConciliacionCache``) para evitar recalcular la conciliación de
+    cada cliente en cada carga. Al leer del cache se rehidrata cada fila con
+    su cliente actual.
     """
     from ..models import Cliente
     from .cache_service import ConciliacionCache
 
+    ids = _normalizar_cliente_ids(cliente_id, cliente_ids)
     qs = Cliente.objects.filter(activo=True)
-    if cliente_id:
-        qs = qs.filter(pk=cliente_id)
+    if ids:
+        qs = qs.filter(pk__in=ids)
     clientes = list(qs.order_by('nombre'))
 
     cacheadas = ConciliacionCache.get(
-        fecha_inicio, fecha_fin, cliente_id=cliente_id, sucursal_id=sucursal_id
+        fecha_inicio, fecha_fin, cliente_id=ids, sucursal_id=sucursal_id
     )
     if cacheadas is not None and len(cacheadas) == len(clientes):
         return [
@@ -964,7 +988,7 @@ def conciliacion_global(
         for c in clientes
     ]
     ConciliacionCache.set(
-        fecha_inicio, fecha_fin, cliente_id=cliente_id,
+        fecha_inicio, fecha_fin, cliente_id=ids,
         data=[_serializar_fila(f) for f in filas],
         sucursal_id=sucursal_id,
     )
@@ -1035,10 +1059,117 @@ def filtrar_filas_conciliacion(
         tiene_cobro_sin_cfdi = _tiene_cobros_sin_cfdi(fila)
         if incidencia == 'cfdi_sin_venta' and not tiene_cfdi_sin_venta:
             continue
+        # ``sat`` lo agrega la vista con los CFDI del SAT que no están cargados.
+        falta_sat = bool((fila.get('sat') or {}).get('total'))
         if incidencia == 'cobro_sin_cfdi' and not tiene_cobro_sin_cfdi:
             continue
-        if incidencia == 'any' and not (tiene_cfdi_sin_venta or tiene_cobro_sin_cfdi):
+        if incidencia == 'falta_sat' and not falta_sat:
+            continue
+        if incidencia == 'any' and not (
+            tiene_cfdi_sin_venta or tiene_cobro_sin_cfdi or falta_sat
+        ):
             continue
 
         resultado.append(fila)
+    return resultado
+
+
+# ── Totales, clientes sin movimiento y orden de la tabla ─────────────────────
+
+COLUMNAS_IMPORTES = (
+    'facturado', 'notas_cargo', 'notas_credito', 'recibos_pago',
+    'cobros_contado', 'anticipos_disponibles',
+)
+# Columnas por las que se puede ordenar y su sentido natural: el nombre de
+# menor a mayor; los importes y faltantes, de mayor a menor.
+ORDENES_CONCILIACION = {
+    'cliente': False,
+    'facturado': True,
+    'saldo': True,
+    'sat': True,
+}
+
+
+def _numero(valor):
+    try:
+        return float(valor)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def fila_tiene_movimiento(fila):
+    """Un cliente "sin movimiento" no tiene CFDI, importes, saldo ni faltantes del SAT."""
+    if fila.get('total_documentos') or fila.get('documentos_sin_venta'):
+        return True
+    if (fila.get('sat') or {}).get('total') or _numero(fila.get('pagos_mxn')):
+        return True
+    if any(abs(_numero(v)) >= 0.005 for v in fila.get('saldo_por_moneda', {}).values()):
+        return True
+    detalle = fila.get('detalle', {})
+    return any(
+        abs(_numero(v)) >= 0.005
+        for columna in COLUMNAS_IMPORTES
+        for v in (detalle.get(columna) or {}).values()
+    )
+
+
+def _importe_de_orden(fila, columna, moneda):
+    if columna == 'sat':
+        return _numero((fila.get('sat') or {}).get('total'))
+    if columna == 'saldo':
+        valores = fila.get('saldo_por_moneda', {})
+    else:
+        valores = (fila.get('detalle', {}).get(columna) or {})
+    if moneda:
+        return _numero(valores.get(moneda))
+    # Sin moneda elegida se suman los importes tal cual; para comparar
+    # clientes con varias monedas conviene filtrar por una.
+    return sum(_numero(v) for v in valores.values())
+
+
+def ordenar_filas_conciliacion(filas, orden='', moneda=''):
+    """Ordena por ``cliente``, ``facturado``, ``saldo`` o ``sat``.
+
+    Un guion al inicio invierte el sentido natural. Un valor desconocido deja
+    el orden alfabético por cliente.
+    """
+    invertido = orden.startswith('-')
+    columna = orden.lstrip('-')
+    if columna not in ORDENES_CONCILIACION:
+        columna, invertido = 'cliente', False
+    descendente = ORDENES_CONCILIACION[columna] != invertido
+    if columna == 'cliente':
+        return sorted(filas, key=lambda f: f['cliente'].nombre.casefold(), reverse=descendente)
+    # Empates por nombre, siempre de la A a la Z.
+    base = sorted(filas, key=lambda f: f['cliente'].nombre.casefold())
+    return sorted(base, key=lambda f: _importe_de_orden(f, columna, moneda), reverse=descendente)
+
+
+def totales_conciliacion(filas):
+    """Suma cada columna de la tabla, por moneda, sobre las filas mostradas."""
+    por_columna = {columna: defaultdict(float) for columna in COLUMNAS_IMPORTES}
+    saldo = defaultdict(float)
+    pagos_mxn = sin_vincular = sat = 0.0
+    for fila in filas:
+        detalle = fila.get('detalle', {})
+        for columna in COLUMNAS_IMPORTES:
+            for moneda, valor in (detalle.get(columna) or {}).items():
+                por_columna[columna][moneda] += _numero(valor)
+        for moneda, valor in fila.get('saldo_por_moneda', {}).items():
+            saldo[moneda] += _numero(valor)
+        pagos_mxn += _numero(fila.get('pagos_mxn'))
+        sin_vincular += _numero(fila.get('documentos_sin_venta'))
+        sat += _numero((fila.get('sat') or {}).get('total'))
+
+    def _limpio(d):
+        return {m: round(v, 2) for m, v in sorted(d.items()) if abs(v) >= 0.005}
+
+    resultado = {columna: _limpio(valores) for columna, valores in por_columna.items()}
+    resultado.update(
+        saldo=_limpio(saldo),
+        pagos_mxn=round(pagos_mxn, 2),
+        sin_vincular=int(sin_vincular),
+        sat=int(sat),
+        clientes=len(filas),
+    )
     return resultado

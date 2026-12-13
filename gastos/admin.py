@@ -10,6 +10,8 @@ from import_export.admin import ImportExportModelAdmin
 from import_export.forms import ExportForm, ImportForm
 from .models import CatGastos, Banco, Cuenta, Gastos, Compra, SaldoMensual, ComprobanteGasto
 from django.utils.html import format_html
+
+from app.admin_estado import insignia
 from django.utils.text import slugify
 from django.utils import timezone
 from catalogo.models import Sucursal, Productor, Producto
@@ -1139,14 +1141,14 @@ class ComprobanteGastoAdmin(ModelAdmin):
 
     @admin.display(description='Estado', ordering='estado')
     def estado_visual(self, obj):
-        colors = {
-            ComprobanteGasto.Estado.PENDIENTE: '#8a6d1d',
-            ComprobanteGasto.Estado.PROCESANDO: '#1d6fa5',
-            ComprobanteGasto.Estado.REVISION: '#16834f',
-            ComprobanteGasto.Estado.ERROR: '#b83232',
-            ComprobanteGasto.Estado.REGISTRADO: '#246b48',
-        }
-        return format_html('<strong style="color:{}">{}</strong>', colors.get(obj.estado, '#374151'), obj.get_estado_display())
+        tono = {
+            ComprobanteGasto.Estado.PENDIENTE: 'neutro',
+            ComprobanteGasto.Estado.PROCESANDO: 'info',
+            ComprobanteGasto.Estado.REVISION: 'aviso',
+            ComprobanteGasto.Estado.ERROR: 'riesgo',
+            ComprobanteGasto.Estado.REGISTRADO: 'ok',
+        }.get(obj.estado, 'neutro')
+        return insignia(obj.get_estado_display(), tono)
 
     @admin.display(description='Archivo vinculado')
     def archivo_enlace(self, obj):

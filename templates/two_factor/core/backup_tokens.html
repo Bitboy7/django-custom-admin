@@ -1,54 +1,59 @@
-{% extends "admin/base_site.html" %}
+{% extends "two_factor/_base.html" %}
 {% load i18n %}
 
-{% block content %}
-<div style="max-width:520px;margin:40px auto;padding:0 16px">
-  <div style="background:#fff;border:1px solid #d8dce6;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(30,58,95,.08)">
+{% block tf_title %}{% trans "Códigos de respaldo" %}{% endblock %}
+{% block tf_icon %}fa-key{% endblock %}
+{% block tf_heading %}{% trans "Códigos de respaldo" %}{% endblock %}
+{% block tf_subtitle %}{% trans "Úsalos para entrar si no tienes tu teléfono a la mano. Cada código sirve una sola vez." %}{% endblock %}
 
-    <div style="background:linear-gradient(135deg,#2f4550 0%,#b8dbd9 100%);padding:24px 32px">
-      <div style="color:#fff;font-size:18px;font-weight:700">
-        <i class="fas fa-key" style="margin-right:8px"></i>{% trans "Códigos de Respaldo" %}
-      </div>
-      <div style="color:rgba(255,255,255,.75);font-size:13px;margin-top:4px">
-        {% trans "Úsalos si pierdes acceso a tu aplicación de autenticación" %}
-      </div>
+{% block tf_body %}
+  {% with tokens=device.token_set.all %}
+  {% if tokens %}
+    <div class="tf-note tf-note--warn" role="note">
+      <i class="fas fa-triangle-exclamation" aria-hidden="true"></i>
+      <p>{% blocktrans trimmed %}Guárdalos fuera de este equipo: impresos o en tu gestor de contraseñas.
+        Quien tenga estos códigos y tu contraseña puede entrar a tu cuenta.{% endblocktrans %}</p>
     </div>
 
-    <div style="padding:28px 32px">
-      {% if device %}
-      <div style="background:#fefce8;border:1px solid rgba(201,162,39,.15);border-radius:8px;padding:12px 16px;margin-bottom:24px;font-size:13px;color:#c9a227">
-        <i class="fas fa-exclamation-triangle" style="margin-right:6px"></i>
-        {% trans "Guarda estos códigos en un lugar seguro. Cada código solo puede usarse una vez." %}
-      </div>
+    <ol class="tf-codes" id="tf-codes" aria-label="{% trans 'Códigos disponibles' %}">
+      {% for token in tokens %}<li>{{ token.token }}</li>{% endfor %}
+    </ol>
 
-      <div style="background:#f4f4f9;border-radius:10px;padding:16px;margin-bottom:24px;display:grid;grid-template-columns:1fr 1fr;gap:8px">
-        {% for token in device.token_set.all %}
-        <code style="background:#fff;border:1px solid #d8dce6;border-radius:6px;padding:8px 12px;
-                     font-size:15px;font-weight:600;text-align:center;letter-spacing:2px;
-                     color:{% if token.token %}#2f4550{% else %}#b8dbd9;text-decoration:line-through{% endif %}">
-          {{ token.token|default:"usado" }}
-        </code>
-        {% endfor %}
-      </div>
-
-      <form method="post">
+    <div class="tf-actions">
+      <button type="button" class="tf-btn tf-btn--ghost" data-tf-copy="#tf-codes" data-tf-copied="{% trans 'Copiados' %}">
+        <i class="fas fa-copy" aria-hidden="true"></i><span>{% trans "Copiar" %}</span>
+      </button>
+      <button type="button" class="tf-btn tf-btn--ghost" data-tf-print>
+        <i class="fas fa-print" aria-hidden="true"></i><span>{% trans "Imprimir" %}</span>
+      </button>
+      <span class="tf-spacer"></span>
+      <form method="post" class="m-0"
+            data-tf-confirm="{% trans 'Los códigos actuales dejarán de funcionar. ¿Generar códigos nuevos?' %}">
         {% csrf_token %}
-        <button type="submit"
-                style="width:100%;background:#2f4550;color:#fff;border:none;border-radius:8px;
-                       padding:11px;font-size:13px;font-weight:600;cursor:pointer">
-          <i class="fas fa-sync-alt" style="margin-right:8px"></i>{% trans "Generar nuevos códigos de respaldo" %}
+        <button type="submit" class="tf-btn tf-btn--ghost">
+          <i class="fas fa-rotate" aria-hidden="true"></i>{% trans "Generar nuevos" %}
         </button>
       </form>
-      {% else %}
-      <p style="color:#7a8899;font-size:14px">{% trans "No tienes dispositivos de respaldo configurados." %}</p>
-      {% endif %}
-
-      <div style="margin-top:16px;text-align:center">
-        <a href="{% url 'two_factor:profile' %}" style="font-size:13px;color:#b8dbd9;text-decoration:none">
-          <i class="fas fa-arrow-left" style="margin-right:4px"></i>{% trans "Volver a seguridad de cuenta" %}
-        </a>
-      </div>
     </div>
-  </div>
+    <p class="tf-help">
+      {% blocktrans count counter=tokens|length %}Te queda {{ counter }} código disponible.{% plural %}Te quedan {{ counter }} códigos disponibles.{% endblocktrans %}
+      {% trans "Los que ya usaste desaparecen de la lista." %}
+    </p>
+  {% else %}
+    <p>{% trans "Aún no tienes códigos de respaldo, o ya los usaste todos. Genera una lista de 10 códigos nuevos." %}</p>
+    <form method="post" class="tf-actions">
+      {% csrf_token %}
+      <button type="submit" class="tf-btn tf-btn--primary">
+        <i class="fas fa-key" aria-hidden="true"></i>{% trans "Generar códigos" %}
+      </button>
+    </form>
+  {% endif %}
+  {% endwith %}
+{% endblock %}
+
+{% block tf_foot %}
+<div class="tf-foot">
+  <a class="tf-link" href="{% url 'two_factor:profile' %}"><i class="fas fa-arrow-left" aria-hidden="true"></i> {% trans "Seguridad de la cuenta" %}</a>
+  <a class="tf-link" href="{% url 'admin:index' %}">{% trans "Ir al panel" %}</a>
 </div>
 {% endblock %}

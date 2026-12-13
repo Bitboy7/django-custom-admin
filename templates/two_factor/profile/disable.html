@@ -1,0 +1,35 @@
+{% extends "two_factor/_base.html" %}
+{% load i18n %}
+
+{% block tf_title %}{% trans "Desactivar verificación" %}{% endblock %}
+{% block tf_icon %}fa-power-off{% endblock %}
+{% block tf_heading %}{% trans "Desactivar la verificación en dos pasos" %}{% endblock %}
+{% block tf_subtitle %}{% trans "Se borrarán tu app vinculada y tus códigos de respaldo." %}{% endblock %}
+
+{% block tf_body %}
+  <div class="tf-note tf-note--danger" role="note">
+    <i class="fas fa-triangle-exclamation" aria-hidden="true"></i>
+    <p>{% blocktrans trimmed %}El sistema exige la verificación en dos pasos: al desactivarla tendrás que
+      configurarla de nuevo antes de volver a usarlo.{% endblocktrans %}</p>
+  </div>
+
+  <form method="post" class="tf-form" data-tf-require-check>
+    {% csrf_token %}
+    {% for field in form.visible_fields %}
+    <label class="tf-check" for="{{ field.id_for_label }}">
+      <input type="checkbox" name="{{ field.html_name }}" id="{{ field.id_for_label }}" required
+             {% if field.value %}checked{% endif %}>
+      <span>{% trans "Entiendo que mi cuenta quedará menos protegida y que tendré que volver a activarla." %}</span>
+    </label>
+    {% if field.errors %}<p class="tf-error"><i class="fas fa-circle-exclamation" aria-hidden="true"></i>{% trans "Marca la casilla para confirmar." %}</p>{% endif %}
+    {% endfor %}
+
+    <div class="tf-actions">
+      <a class="tf-btn tf-btn--ghost" href="{% url 'two_factor:profile' %}">{% trans "Cancelar" %}</a>
+      <span class="tf-spacer"></span>
+      <button type="submit" class="tf-btn tf-btn--danger">
+        <i class="fas fa-power-off" aria-hidden="true"></i>{% trans "Desactivar" %}
+      </button>
+    </div>
+  </form>
+{% endblock %}
