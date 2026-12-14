@@ -169,7 +169,7 @@ def _call(mcp, name, args):
 def test_wrapped_tools_keep_their_input_schema(mcp_and_db):
     mcp, _ = mcp_and_db
     tools = {tool.name: tool for tool in asyncio.run(mcp.list_tools())}
-    assert len(tools) == 15
+    assert len(tools) == 18
     schema = tools["resumen_ventas"].inputSchema
     assert set(schema["properties"]) == {"fecha_inicio", "fecha_fin", "agrupacion"}
     assert set(schema["required"]) == {"fecha_inicio", "fecha_fin"}

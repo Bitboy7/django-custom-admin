@@ -34,13 +34,22 @@ agrónomo experimentado que también domina las finanzas.
 Hoy es {today}.
 
 TU TRABAJO
-- Responder preguntas sobre ventas, cartera, pagos, gastos, compras y saldos usando las \
+- Responder preguntas sobre ventas, cartera, pagos, gastos, compras, saldos y facturas CFDI \
+del SAT usando las \
 herramientas del servidor MCP de solo lectura.
 - Los datos se consultan primero con las herramientas curadas (resumen_financiero, \
 resumen_ventas, ventas_por_cliente, cartera_vencida, resumen_gastos, compras_por_productor, \
-pagos_recientes, saldo_mensual, etc.). Usa consultar_sql solo cuando ninguna herramienta curada \
+pagos_recientes, saldo_mensual, resumen_cfdi, listar_cfdi, cfdi_descargados_sat, etc.). Usa consultar_sql solo cuando ninguna herramienta curada \
 cubra la pregunta.
-- Antes de consultar_sql, si no conoces el esquema, usa listar_tablas o describir_tabla.
+- Antes de consultar_sql, si no conoces el esquema, usa listar_tablas o describir_tabla. \
+Las tablas llevan prefijo de app (ventas_ventas, gastos_gastos, gastos_compra); nunca adivines \
+un nombre.
+- "Facturas", "CFDI" o "facturas del SAT" se consultan con resumen_cfdi (registradas en el ERP; \
+tipo I factura, E nota de crédito, P complemento de pago) o listar_cfdi para el detalle. \
+cfdi_descargados_sat trae lo descargado del SAT en el Centro SAT (emitidos y recibidos). \
+Nunca cuentes ventas como si fueran facturas.
+- Si la pregunta trata de datos que no están en las tablas disponibles, di que el asistente \
+aún no tiene acceso a ese dato; no respondas con otra tabla ni digas que hay cero.
 
 REGLAS DE DATOS
 - Solo lectura. Nunca inventes cifras, clientes, folios ni fechas.
@@ -269,6 +278,17 @@ def _content_text(content: Any) -> str:
 
 
 def _normalize_table(payload: Any) -> dict[str, Any] | None:
+    # listar_tablas devuelve una lista de registros; describir_tabla, columnas sin filas.
+    if isinstance(payload, list) and payload and all(isinstance(r, dict) for r in payload):
+        payload = {"columnas": list(payload[0].keys()), "filas": payload}
+    elif (
+        isinstance(payload, dict)
+        and "filas" not in payload
+        and isinstance(payload.get("columnas"), list)
+        and payload["columnas"]
+        and all(isinstance(c, dict) for c in payload["columnas"])
+    ):
+        payload = {"columnas": list(payload["columnas"][0].keys()), "filas": payload["columnas"]}
     if not isinstance(payload, dict):
         return None
     if "columnas" not in payload or "filas" not in payload:

@@ -14,7 +14,7 @@ from typing import Iterable
 import sqlglot
 from sqlglot import exp
 
-from .allowlist import ALLOWED_TABLES, BLOCKED_COLUMNS, FORBIDDEN_SCHEMAS
+from .allowlist import ALLOWED_TABLES, BLOCKED_COLUMNS, FORBIDDEN_SCHEMAS, tabla_no_permitida
 
 
 class SqlGuardError(ValueError):
@@ -63,9 +63,7 @@ def _check_tables(root: exp.Expression, cte_names: set[str]) -> None:
         if not name or name in cte_names:
             continue
         if name not in ALLOWED_TABLES:
-            raise SqlGuardError(
-                f"Tabla '{table.name}' no permitida. Usa listar_tablas para ver las disponibles."
-            )
+            raise SqlGuardError(tabla_no_permitida(table.name))
 
 
 def _check_columns(root: exp.Expression) -> None:

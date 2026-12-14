@@ -6,18 +6,24 @@
 #   2. Crea el entorno virtual ./venv e instala requirements.txt.
 #   3. Genera .env de desarrollo si no existe.
 #   4. Asegura una base MySQL disponible (Docker, Homebrew o la ya configurada).
-#   5. Aplica migraciones y arranca runserver + worker OCR.
+#   5. Aplica migraciones y arranca runserver + worker OCR + servidor MCP.
 #
 # Uso:
 #   ./run.sh              # todo el flujo
 #   ./run.sh --yes        # no pregunta (acepta instalaciones)
 #   ./run.sh --no-ocr     # no arranca el worker OCR
+#   ./run.sh --no-mcp     # no arranca el servidor MCP de reportes
 #   ./run.sh --setup-only # prepara todo pero no arranca el servidor
 #   ./run.sh --full       # fuerza la preparación completa aunque ya esté lista
 #   PORT=8001 ./run.sh    # otro puerto
 #
 # Si ./venv, .env y requirements.txt ya están instalados, salta la instalación
 # (pasos 1–3 y el chequeo de superusuario) y sólo verifica MySQL, migra y arranca.
+#
+# El servidor MCP (asistente de datos) arranca en 127.0.0.1:$MCP_HTTP_PORT si .env
+# trae MCP_HTTP_TOKEN y MCP_DB_PASSWORD. Si el usuario mcp_readonly no existe, se
+# crea con SELECT sobre las tablas de mcp_server/allowlist.py (requiere que DB_USER
+# pueda crear usuarios; si no, corre scripts/create_mcp_readonly_user.sql como root).
 # =============================================================================
 set -euo pipefail
 
@@ -27,6 +33,7 @@ VENV_DIR="$PROJECT_DIR/venv"
 PORT="${PORT:-8000}"
 ASSUME_YES=0
 RUN_OCR=1
+RUN_MCP=1
 SETUP_ONLY=0
 FORCE_FULL=0
 
@@ -34,9 +41,10 @@ for arg in "$@"; do
   case "$arg" in
     -y|--yes) ASSUME_YES=1 ;;
     --no-ocr) RUN_OCR=0 ;;
+    --no-mcp) RUN_MCP=0 ;;
     --setup-only) SETUP_ONLY=1 ;;
     --full) FORCE_FULL=1 ;;
-    -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,28p' "$0"; exit 0 ;;
     *) echo "Opción desconocida: $arg"; exit 1 ;;
   esac
 done
@@ -80,17 +88,18 @@ linux_pkg_install() {
 
 py_ok() { "$1" -c 'import sys; sys.exit(0 if sys.version_info >= (3,12) else 1)' 2>/dev/null; }
 
-REQ_STAMP="$VENV_DIR/.requirements.sha"
-REQ_HASH="$(shasum -a 256 requirements.txt 2>/dev/null || sha256sum requirements.txt)"
-REQ_HASH="${REQ_HASH%% *}"
+file_hash() { local h; h="$(shasum -a 256 "$1" 2>/dev/null || sha256sum "$1")"; echo "${h%% *}"; }
+req_stamp() { echo "$VENV_DIR/.$(basename "$1" .txt).sha"; }
 
-# ¿Están instaladas todas las líneas de requirements.txt en el venv?
-# Rápido si el sello coincide; si no, lo comprueba con los metadatos instalados.
+# ¿Están instaladas todas las líneas del archivo de requisitos (default
+# requirements.txt) en el venv? Rápido si el sello coincide; si no, lo comprueba
+# con los metadatos instalados.
 reqs_installed() {
-  local py="$VENV_DIR/bin/python"
+  local file="${1:-requirements.txt}" py="$VENV_DIR/bin/python"
+  local stamp hash; stamp="$(req_stamp "$file")"; hash="$(file_hash "$file")"
   [[ -x "$py" ]] && py_ok "$py" || return 1
-  [[ -f "$REQ_STAMP" && "$(cat "$REQ_STAMP")" == "$REQ_HASH" ]] && return 0
-  "$py" - requirements.txt <<'PY' 2>/dev/null || return 1
+  [[ -f "$stamp" && "$(cat "$stamp")" == "$hash" ]] && return 0
+  "$py" - "$file" <<'PY' 2>/dev/null || return 1
 import sys
 from importlib.metadata import version, PackageNotFoundError
 try:
@@ -110,7 +119,7 @@ for line in open(sys.argv[1], encoding="utf-8"):
     except PackageNotFoundError:
         sys.exit(1)
 PY
-  echo "$REQ_HASH" > "$REQ_STAMP"
+  echo "$hash" > "$stamp"
 }
 
 FAST=0
@@ -196,7 +205,7 @@ if [[ $FORCE_FULL -eq 1 ]] || ! reqs_installed; then
   c_info "Instalando dependencias de requirements.txt (puede tardar varios minutos)…"
   python -m pip install --upgrade pip setuptools wheel
   python -m pip install -r requirements.txt
-  echo "$REQ_HASH" > "$REQ_STAMP"
+  file_hash requirements.txt > "$(req_stamp requirements.txt)"
   c_ok "Dependencias instaladas"
 else
   c_ok "Dependencias al día (requirements.txt sin cambios)"
@@ -326,6 +335,66 @@ if [[ "$HAS_SUPERUSER" != "1" ]]; then
   fi
 fi
 
+# ---------- 6b. Servidor MCP de reportes (solo lectura) ----------------------
+MCP_READY=0
+if [[ $RUN_MCP -eq 1 && -f requirements-mcp.txt ]]; then
+  if [[ -z "$(env_get MCP_HTTP_TOKEN)" || -z "$(env_get MCP_DB_PASSWORD)" ]]; then
+    c_warn "Servidor MCP omitido: faltan MCP_HTTP_TOKEN o MCP_DB_PASSWORD en .env (ver mcp_server/README.md)."
+  else
+    if ! reqs_installed requirements-mcp.txt; then
+      c_info "Instalando dependencias del servidor MCP (requirements-mcp.txt)…"
+      python -m pip install -r requirements-mcp.txt
+      file_hash requirements-mcp.txt > "$(req_stamp requirements-mcp.txt)"
+    fi
+    # Comprueba (y si falta, crea) el usuario de solo lectura mcp_readonly.
+    if MCP_MSG="$(python - <<'PY' 2>&1
+import os, sys, MySQLdb
+from dotenv import load_dotenv
+from mcp_server.allowlist import ALLOWED_TABLES
+load_dotenv(".env", override=True)
+host = os.getenv("MCP_DB_HOST") or os.getenv("DB_HOST") or "127.0.0.1"
+port = int(os.getenv("MCP_DB_PORT") or os.getenv("DB_PORT") or 3306)
+name = os.getenv("MCP_DB_NAME") or os.getenv("DB_NAME")
+user = os.getenv("MCP_DB_USER") or "mcp_readonly"
+pw = os.getenv("MCP_DB_PASSWORD")
+try:
+    conn = MySQLdb.connect(host=host, port=port, user=user, passwd=pw, db=name, connect_timeout=3)
+    faltan = []
+    for t in ALLOWED_TABLES:  # tablas nuevas en la allowlist sin GRANT todavía
+        try:
+            conn.cursor().execute(f"SELECT 1 FROM `{t}` LIMIT 0")
+        except MySQLdb.Error:
+            faltan.append(t)
+    conn.close()
+    if not faltan:
+        sys.exit(0)
+except MySQLdb.OperationalError as e:
+    if e.args[0] != 1045:  # sólo "Access denied" se arregla creando el usuario
+        print(e); sys.exit(1)
+try:
+    c = MySQLdb.connect(host=os.getenv("DB_HOST") or "127.0.0.1", port=int(os.getenv("DB_PORT") or 3306),
+                        user=os.getenv("DB_USER"), passwd=os.getenv("DB_PASSWORD") or "", connect_timeout=3)
+    cur = c.cursor()
+    for h in ("localhost", "127.0.0.1", "%"):
+        cur.execute("CREATE USER IF NOT EXISTS %s@%s IDENTIFIED BY %s", (user, h, pw))
+        cur.execute("ALTER USER %s@%s IDENTIFIED BY %s", (user, h, pw))
+        for t in ALLOWED_TABLES:
+            cur.execute(f"GRANT SELECT ON `{name}`.`{t}` TO %s@%s", (user, h))
+    c.close()
+    print(f"usuario {user} actualizado: SELECT sobre {len(ALLOWED_TABLES)} tablas de {name}")
+except Exception as e:
+    print(f"no pude crear {user} con DB_USER ({e}); ejecuta scripts/create_mcp_readonly_user.sql como root")
+    sys.exit(1)
+PY
+)"; then
+      [[ -n "$MCP_MSG" ]] && c_ok "MCP: $MCP_MSG"
+      MCP_READY=1
+    else
+      c_warn "Servidor MCP omitido: $MCP_MSG"
+    fi
+  fi
+fi
+
 if [[ $SETUP_ONLY -eq 1 ]]; then
   c_ok "Preparación terminada. Arranca con: ./run.sh"
   exit 0
@@ -333,8 +402,10 @@ fi
 
 # ---------- 7. Arranque ------------------------------------------------------
 OCR_PID=""
+MCP_PID=""
 cleanup() {
   [[ -n "$OCR_PID" ]] && kill "$OCR_PID" 2>/dev/null || true
+  [[ -n "$MCP_PID" ]] && kill "$MCP_PID" 2>/dev/null || true
 }
 trap cleanup EXIT INT TERM
 
@@ -342,6 +413,21 @@ if [[ $RUN_OCR -eq 1 ]]; then
   c_info "Worker OCR en segundo plano (log: logs/ocr_worker.log)"
   python -u manage.py process_receipt_ocr --loop --sleep 2 > logs/ocr_worker.log 2>&1 &
   OCR_PID=$!
+fi
+
+if [[ $MCP_READY -eq 1 ]]; then
+  MCP_PORT="$(env_get MCP_HTTP_PORT)"; MCP_PORT="${MCP_PORT:-8765}"
+  if lsof -nP -iTCP:"$MCP_PORT" -sTCP:LISTEN >/dev/null 2>&1; then
+    c_warn "El puerto $MCP_PORT ya está en uso: se asume un servidor MCP ya corriendo."
+  else
+    c_info "Servidor MCP en http://127.0.0.1:$MCP_PORT/mcp (log: logs/mcp_server.log)"
+    # .env manda sobre variables viejas exportadas en la terminal (como en db_check).
+    python -u -c "from dotenv import load_dotenv; load_dotenv('.env', override=True)
+import os, runpy, sys; os.environ['MCP_HTTP_HOST'] = '127.0.0.1'
+sys.argv = ['mcp_server', '--transport', 'http']; runpy.run_module('mcp_server', run_name='__main__')" \
+      > logs/mcp_server.log 2>&1 &
+    MCP_PID=$!
+  fi
 fi
 
 URL="http://localhost:$PORT/es/admin/"

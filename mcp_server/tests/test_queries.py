@@ -20,6 +20,11 @@ BUILDERS = {
     "compras_por_productor": lambda: queries.compras_por_productor(*PERIOD),
     "saldo_mensual": lambda: queries.saldo_mensual(2025, 1),
     "resumen_financiero": lambda: queries.resumen_financiero(*PERIOD),
+    "resumen_cfdi": lambda: queries.resumen_cfdi(*PERIOD),
+    "listar_cfdi": lambda: queries.listar_cfdi(*PERIOD),
+    "listar_cfdi_filtros": lambda: queries.listar_cfdi(*PERIOD, "i", "vigente", "Costa"),
+    "cfdi_descargados_sat": lambda: queries.cfdi_descargados_sat(*PERIOD),
+    "cfdi_descargados_sat_recibidos": lambda: queries.cfdi_descargados_sat(*PERIOD, "recibidos"),
 }
 
 
@@ -67,3 +72,31 @@ def test_saldo_mensual_validates_ranges():
 def test_guard_still_rejects_curated_pii_if_changed():
     with pytest.raises(SqlGuardError):
         assert_allowlisted("SELECT id FROM auth_user")
+
+
+def test_cfdi_filtros_validados_y_parametrizados():
+    sql, params = queries.listar_cfdi(*PERIOD, "i", "vigente", "Costa")
+    assert params["tipo"] == "I" and params["estado"] == "VIGENTE"
+    assert params["cliente"] == "%Costa%" and "Costa" not in sql
+    with pytest.raises(ValueError):
+        queries.listar_cfdi(*PERIOD, tipo="X")
+    with pytest.raises(ValueError):
+        queries.cfdi_descargados_sat(*PERIOD, tipo_descarga="todos")
+
+
+def test_cfdi_columnas_crudas_ocultas():
+    from mcp_server.allowlist import BLOCKED_COLUMNS
+
+    for col in ("emisor_rfc", "receptor_rfc", "archivo_xml", "conceptos", "detalle"):
+        assert col in BLOCKED_COLUMNS
+    for name in ("resumen_cfdi", "listar_cfdi_filtros", "cfdi_descargados_sat"):
+        sql = BUILDERS[name]()[0].lower()
+        for col in ("archivo", "conceptos", "detalle", "_rfc"):
+            assert col not in sql, f"{name} referencia {col}"
+
+
+def test_tabla_no_permitida_sugiere_nombre_real():
+    from mcp_server.allowlist import tabla_no_permitida
+
+    assert "ventas_ventas" in tabla_no_permitida("ventas")
+    assert "gastos_gastos" in tabla_no_permitida("gastos")

@@ -11,7 +11,7 @@ from typing import Any
 from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.engine import Engine
 
-from .allowlist import ALLOWED_TABLES, BLOCKED_COLUMNS
+from .allowlist import ALLOWED_TABLES, BLOCKED_COLUMNS, tabla_no_permitida
 from .config import Settings
 from .guard import assert_allowlisted, validate_select
 from .logutil import short_sql
@@ -67,9 +67,7 @@ class ReadOnlyDatabase:
     def describe_table(self, table: str) -> dict[str, Any]:
         name = table.strip().lower()
         if name not in ALLOWED_TABLES:
-            raise ValueError(
-                f"Tabla '{table}' no permitida. Usa listar_tablas para ver las disponibles."
-            )
+            raise ValueError(tabla_no_permitida(table))
         columns = inspect(self.engine).get_columns(name)
         visible = [
             {
