@@ -13,7 +13,11 @@
 #   ./run.sh --yes        # no pregunta (acepta instalaciones)
 #   ./run.sh --no-ocr     # no arranca el worker OCR
 #   ./run.sh --setup-only # prepara todo pero no arranca el servidor
+#   ./run.sh --full       # fuerza la preparación completa aunque ya esté lista
 #   PORT=8001 ./run.sh    # otro puerto
+#
+# Si ./venv, .env y requirements.txt ya están instalados, salta la instalación
+# (pasos 1–3 y el chequeo de superusuario) y sólo verifica MySQL, migra y arranca.
 # =============================================================================
 set -euo pipefail
 
@@ -24,13 +28,15 @@ PORT="${PORT:-8000}"
 ASSUME_YES=0
 RUN_OCR=1
 SETUP_ONLY=0
+FORCE_FULL=0
 
 for arg in "$@"; do
   case "$arg" in
     -y|--yes) ASSUME_YES=1 ;;
     --no-ocr) RUN_OCR=0 ;;
     --setup-only) SETUP_ONLY=1 ;;
-    -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
+    --full) FORCE_FULL=1 ;;
+    -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
     *) echo "Opción desconocida: $arg"; exit 1 ;;
   esac
 done
@@ -72,8 +78,49 @@ linux_pkg_install() {
   fi
 }
 
-# ---------- 1. Python 3.12+ --------------------------------------------------
 py_ok() { "$1" -c 'import sys; sys.exit(0 if sys.version_info >= (3,12) else 1)' 2>/dev/null; }
+
+REQ_STAMP="$VENV_DIR/.requirements.sha"
+REQ_HASH="$(shasum -a 256 requirements.txt 2>/dev/null || sha256sum requirements.txt)"
+REQ_HASH="${REQ_HASH%% *}"
+
+# ¿Están instaladas todas las líneas de requirements.txt en el venv?
+# Rápido si el sello coincide; si no, lo comprueba con los metadatos instalados.
+reqs_installed() {
+  local py="$VENV_DIR/bin/python"
+  [[ -x "$py" ]] && py_ok "$py" || return 1
+  [[ -f "$REQ_STAMP" && "$(cat "$REQ_STAMP")" == "$REQ_HASH" ]] && return 0
+  "$py" - requirements.txt <<'PY' 2>/dev/null || return 1
+import sys
+from importlib.metadata import version, PackageNotFoundError
+try:
+    from packaging.requirements import Requirement
+except ImportError:
+    from pip._vendor.packaging.requirements import Requirement
+for line in open(sys.argv[1], encoding="utf-8"):
+    line = line.split("#", 1)[0].strip()
+    if not line or line.startswith("-"):
+        continue
+    req = Requirement(line)
+    if req.marker and not req.marker.evaluate():
+        continue
+    try:
+        if not req.specifier.contains(version(req.name), prereleases=True):
+            sys.exit(1)
+    except PackageNotFoundError:
+        sys.exit(1)
+PY
+  echo "$REQ_HASH" > "$REQ_STAMP"
+}
+
+FAST=0
+if [[ $FORCE_FULL -eq 0 && -f .env ]] && reqs_installed; then
+  FAST=1
+  c_ok "Entorno ya preparado: se salta la instalación (usa --full para forzarla)"
+fi
+
+if [[ $FAST -eq 0 ]]; then
+# ---------- 1. Python 3.12+ --------------------------------------------------
 
 find_python() {
   local candidates=(python3.13 python3.12 python3)
@@ -145,10 +192,7 @@ fi
 # shellcheck disable=SC1091
 source "$VENV_DIR/bin/activate"
 
-REQ_STAMP="$VENV_DIR/.requirements.sha"
-REQ_HASH="$(shasum -a 256 requirements.txt 2>/dev/null || sha256sum requirements.txt)"
-REQ_HASH="${REQ_HASH%% *}"
-if [[ ! -f "$REQ_STAMP" || "$(cat "$REQ_STAMP")" != "$REQ_HASH" ]]; then
+if [[ $FORCE_FULL -eq 1 ]] || ! reqs_installed; then
   c_info "Instalando dependencias de requirements.txt (puede tardar varios minutos)…"
   python -m pip install --upgrade pip setuptools wheel
   python -m pip install -r requirements.txt
@@ -157,6 +201,10 @@ if [[ ! -f "$REQ_STAMP" || "$(cat "$REQ_STAMP")" != "$REQ_HASH" ]]; then
 else
   c_ok "Dependencias al día (requirements.txt sin cambios)"
 fi
+fi  # FAST
+
+# shellcheck disable=SC1091
+source "$VENV_DIR/bin/activate"
 
 # ---------- 4. .env ----------------------------------------------------------
 if [[ ! -f .env ]]; then
@@ -263,11 +311,12 @@ mkdir -p logs media   # settings.LOGGING escribe en logs/app.log
 c_info "Aplicando migraciones…"
 python manage.py migrate --noinput
 
-if [[ -d locale ]]; then
+if [[ $FAST -eq 0 && -d locale ]]; then
   python manage.py compilemessages >/dev/null 2>&1 || c_warn "compilemessages falló (¿falta gettext?). Se continúa."
 fi
 
-HAS_SUPERUSER="$(python manage.py shell -c "from django.contrib.auth import get_user_model as g; print(int(g().objects.filter(is_superuser=True).exists()))" 2>/dev/null | tail -n1)"
+HAS_SUPERUSER=1
+[[ $FAST -eq 1 ]] || HAS_SUPERUSER="$(python manage.py shell -c "from django.contrib.auth import get_user_model as g; print(int(g().objects.filter(is_superuser=True).exists()))" 2>/dev/null | tail -n1)"
 if [[ "$HAS_SUPERUSER" != "1" ]]; then
   c_warn "No hay superusuario."
   if [[ -t 0 ]] && confirm "¿Crear uno ahora?"; then
