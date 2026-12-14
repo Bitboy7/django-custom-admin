@@ -299,3 +299,116 @@ def resumen_financiero(inicio: str, fin: str):
         ORDER BY concepto, moneda
     """
     return sql, {"inicio": start, "fin": end}
+
+
+# ---------------------------------------------------------------------------
+# CFDI (facturas del SAT)
+# ---------------------------------------------------------------------------
+
+TIPOS_CFDI = {"I", "E", "P"}  # Ingreso, Egreso (nota de crédito), Pago (REP)
+ESTADOS_CFDI = {"VIGENTE", "CANCELADO"}
+TIPOS_DESCARGA_SAT = {"emitidos", "recibidos"}
+
+
+def _opcion(value: str | None, validos: set[str], campo: str, upper: bool = True) -> str | None:
+    if value is None or not str(value).strip():
+        return None
+    key = str(value).strip()
+    key = key.upper() if upper else key.lower()
+    if key not in validos:
+        raise ValueError(f"{campo} debe ser uno de: {', '.join(sorted(validos))}")
+    return key
+
+
+def resumen_cfdi(inicio: str, fin: str, agrupacion: str = "mes", limite: int = 500):
+    """Facturas registradas en el ERP por periodo, tipo, estado y moneda."""
+    start, end = parse_period(inicio, fin)
+    fmt = _granularidad(agrupacion)
+    sql = f"""
+        SELECT DATE_FORMAT(d.fecha_emision, '{fmt}') AS periodo,
+               d.tipo AS tipo,
+               d.estado AS estado,
+               d.monto_currency AS moneda,
+               COUNT(*) AS num_cfdi,
+               SUM(d.monto) AS monto_total
+        FROM ventas_documentocfdi d
+        WHERE d.fecha_emision BETWEEN :inicio AND :fin
+        GROUP BY periodo, d.tipo, d.estado, d.monto_currency
+        ORDER BY periodo, d.tipo, d.estado, d.monto_currency
+        LIMIT {clamp_limit(limite, 5000)}
+    """
+    return sql, {"inicio": start, "fin": end}
+
+
+def listar_cfdi(
+    inicio: str,
+    fin: str,
+    tipo: str | None = None,
+    estado: str | None = None,
+    cliente: str | None = None,
+    limite: int = 50,
+):
+    """Detalle de facturas registradas: folio, UUID, cliente, monto y estado."""
+    start, end = parse_period(inicio, fin)
+    params: dict = {"inicio": start, "fin": end}
+    filtros = ""
+    if (t := _opcion(tipo, TIPOS_CFDI, "tipo")) is not None:
+        filtros += " AND d.tipo = :tipo"
+        params["tipo"] = t
+    if (e := _opcion(estado, ESTADOS_CFDI, "estado")) is not None:
+        filtros += " AND d.estado = :estado"
+        params["estado"] = e
+    if cliente and cliente.strip():
+        filtros += " AND c.nombre LIKE :cliente"
+        params["cliente"] = f"%{cliente.strip()}%"
+    sql = f"""
+        SELECT d.fecha_emision AS fecha_emision,
+               d.serie AS serie,
+               d.folio AS folio,
+               d.uuid AS uuid,
+               d.tipo AS tipo,
+               d.subtipo AS subtipo,
+               d.estado AS estado,
+               c.nombre AS cliente,
+               d.monto AS monto,
+               d.monto_currency AS moneda,
+               d.venta_id AS venta_id
+        FROM ventas_documentocfdi d
+        LEFT JOIN ventas_cliente c ON c.id = d.cliente_id
+        WHERE d.fecha_emision BETWEEN :inicio AND :fin{filtros}
+        ORDER BY d.fecha_emision DESC, d.id DESC
+        LIMIT {clamp_limit(limite, 200)}
+    """
+    return sql, params
+
+
+def cfdi_descargados_sat(
+    inicio: str,
+    fin: str,
+    tipo_descarga: str | None = None,
+    agrupacion: str = "mes",
+    limite: int = 500,
+):
+    """CFDI bajados del SAT (Centro SAT) por periodo, origen, tipo, estatus y moneda."""
+    start, end = parse_period(inicio, fin)
+    fmt = _granularidad(agrupacion)
+    params: dict = {"inicio": start, "fin": end}
+    filtro = ""
+    if (t := _opcion(tipo_descarga, TIPOS_DESCARGA_SAT, "tipo_descarga", upper=False)) is not None:
+        filtro = " AND s.tipo_descarga = :tipo_descarga"
+        params["tipo_descarga"] = t
+    sql = f"""
+        SELECT DATE_FORMAT(s.fecha_emision, '{fmt}') AS periodo,
+               s.tipo_descarga AS origen,
+               s.tipo_comprobante AS tipo,
+               s.estatus AS estatus,
+               s.moneda AS moneda,
+               COUNT(*) AS num_cfdi,
+               SUM(s.total) AS monto_total
+        FROM ventas_cfdidescargadosat s
+        WHERE DATE(s.fecha_emision) BETWEEN :inicio AND :fin{filtro}
+        GROUP BY periodo, origen, tipo, estatus, moneda
+        ORDER BY periodo, origen, tipo, estatus, moneda
+        LIMIT {clamp_limit(limite, 5000)}
+    """
+    return sql, params

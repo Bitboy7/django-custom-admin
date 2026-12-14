@@ -83,6 +83,9 @@
     compras_por_producto: "Compras por producto",
     compras_por_productor: "Compras por productor",
     saldo_mensual: "Saldos por banco",
+    resumen_cfdi: "Facturas CFDI",
+    listar_cfdi: "Detalle de facturas",
+    cfdi_descargados_sat: "CFDI del SAT",
     consultar_sql: "Consulta SQL",
   };
 

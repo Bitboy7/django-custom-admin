@@ -32,6 +32,8 @@ GRANT SELECT ON agricola_costa_db.catalogo_productor     TO 'mcp_readonly'@'loca
 GRANT SELECT ON agricola_costa_db.catalogo_sucursal      TO 'mcp_readonly'@'localhost';
 GRANT SELECT ON agricola_costa_db.catalogo_pais          TO 'mcp_readonly'@'localhost';
 GRANT SELECT ON agricola_costa_db.catalogo_estado        TO 'mcp_readonly'@'localhost';
+GRANT SELECT ON agricola_costa_db.ventas_documentocfdi     TO 'mcp_readonly'@'localhost';
+GRANT SELECT ON agricola_costa_db.ventas_cfdidescargadosat TO 'mcp_readonly'@'localhost';
 
 GRANT SELECT ON agricola_costa_db.ventas_ventas          TO 'mcp_readonly'@'%';
 GRANT SELECT ON agricola_costa_db.ventas_pagoventa       TO 'mcp_readonly'@'%';
@@ -47,6 +49,8 @@ GRANT SELECT ON agricola_costa_db.catalogo_productor     TO 'mcp_readonly'@'%';
 GRANT SELECT ON agricola_costa_db.catalogo_sucursal      TO 'mcp_readonly'@'%';
 GRANT SELECT ON agricola_costa_db.catalogo_pais          TO 'mcp_readonly'@'%';
 GRANT SELECT ON agricola_costa_db.catalogo_estado        TO 'mcp_readonly'@'%';
+GRANT SELECT ON agricola_costa_db.ventas_documentocfdi     TO 'mcp_readonly'@'%';
+GRANT SELECT ON agricola_costa_db.ventas_cfdidescargadosat TO 'mcp_readonly'@'%';
 
 FLUSH PRIVILEGES;
 

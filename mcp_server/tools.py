@@ -9,6 +9,7 @@ from mcp.server.fastmcp import FastMCP
 from sqlalchemy.exc import SQLAlchemyError
 
 from . import queries
+from .allowlist import ALLOWED_TABLES
 from .db import ReadOnlyDatabase
 from .guard import SqlGuardError
 from .logutil import logged_tool
@@ -165,11 +166,64 @@ def register_tools(mcp: FastMCP, db: ReadOnlyDatabase) -> None:
         return _run(lambda: queries.resumen_financiero(fecha_inicio, fecha_fin))
 
     @tool(
+        name="resumen_cfdi",
+        description=(
+            "Facturas CFDI registradas en el ERP (emitidas por la empresa) por periodo, tipo y estado: "
+            "número de CFDI y monto por moneda. tipo: I ingreso (factura), E egreso (nota de crédito), "
+            "P pago (complemento REP); estado: VIGENTE o CANCELADO. Usa esta tool para preguntas como "
+            "'¿cuántas facturas emití en diciembre?'. Fechas YYYY-MM-DD; agrupacion: dia, mes o anio."
+        ),
+    )
+    def resumen_cfdi(fecha_inicio: str, fecha_fin: str, agrupacion: str = "mes") -> dict[str, Any]:
+        return _run(lambda: queries.resumen_cfdi(fecha_inicio, fecha_fin, agrupacion))
+
+    @tool(
+        name="listar_cfdi",
+        description=(
+            "Detalle de facturas CFDI registradas en el ERP: fecha, serie, folio, UUID, tipo, estado, "
+            "cliente, monto y moneda, de la más reciente a la más antigua. Filtros opcionales: tipo "
+            "(I, E, P), estado (VIGENTE, CANCELADO) y cliente (parte del nombre)."
+        ),
+    )
+    def listar_cfdi(
+        fecha_inicio: str,
+        fecha_fin: str,
+        tipo: str | None = None,
+        estado: str | None = None,
+        cliente: str | None = None,
+        limite: int = 50,
+    ) -> dict[str, Any]:
+        return _run(
+            lambda: queries.listar_cfdi(fecha_inicio, fecha_fin, tipo, estado, cliente, limite)
+        )
+
+    @tool(
+        name="cfdi_descargados_sat",
+        description=(
+            "CFDI descargados directamente del SAT desde el Centro SAT, emitidos o recibidos "
+            "(compras y gastos de proveedores), por periodo, tipo y estatus, con número y monto por "
+            "moneda. tipo_descarga opcional: emitidos o recibidos. Sirve para cotejar contra lo "
+            "registrado en el ERP (resumen_cfdi)."
+        ),
+    )
+    def cfdi_descargados_sat(
+        fecha_inicio: str,
+        fecha_fin: str,
+        tipo_descarga: str | None = None,
+        agrupacion: str = "mes",
+    ) -> dict[str, Any]:
+        return _run(
+            lambda: queries.cfdi_descargados_sat(fecha_inicio, fecha_fin, tipo_descarga, agrupacion)
+        )
+
+    @tool(
         name="consultar_sql",
         description=(
             "Ejecuta una consulta SELECT ad-hoc de solo lectura sobre tablas permitidas. "
             "Reglas: una sola sentencia, sin SELECT *, sin columnas personales, LIMIT máximo "
-            f"{max_rows}. Úsala solo cuando las tools de reporte no cubran la pregunta."
+            f"{max_rows}. Úsala solo cuando las tools de reporte no cubran la pregunta. "
+            "Usa los nombres de tabla exactos, con prefijo de app (p. ej. ventas_ventas, "
+            "no ventas): " + ", ".join(ALLOWED_TABLES) + "."
         ),
     )
     def consultar_sql(sql: str) -> dict[str, Any]:

@@ -10,7 +10,7 @@ Construido siguiendo `.agents/skills/backend-dev-guidelines`.
 
 1. **Usuario MySQL dedicado `mcp_readonly`** con `GRANT SELECT` únicamente sobre las
    tablas de reporte. No puede escribir, borrar ni alterar el esquema.
-2. **Allowlist en código** (`mcp_server/allowlist.py`): solo 14 tablas; el resto
+2. **Allowlist en código** (`mcp_server/allowlist.py`): solo 16 tablas (incluye CFDI, sin RFC ni XML); el resto
    (`auth_user`, sesiones, 2FA, auditoría) es inaccesible.
 3. **Guard de SQL** (`mcp_server/guard.py`): una sentencia, solo `SELECT`,
    sin `SELECT *`, sin columnas personales, `LIMIT` forzado y `MAX_EXECUTION_TIME`.
@@ -49,6 +49,14 @@ Antes de ejecutarlo cambia `CHANGE_ME` por una contraseña larga.
 | `MCP_HTTP_TOKEN` | sí para HTTP | — | Bearer token (mín. 32 chars) |
 | `MCP_ALLOW_NO_AUTH` | no | `false` | Solo para redes privadas de confianza |
 | `MCP_LOG_LEVEL` | no | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` o `CRITICAL`. Logs a stderr con formato `fecha nivel logger: mensaje`; en `DEBUG` también se registra el SQL ejecutado |
+
+## Uso local con `run.sh` (macOS/Linux)
+
+`./run.sh` levanta el servidor MCP en `http://127.0.0.1:8765/mcp` junto a runserver
+(log en `logs/mcp_server.log`) si `.env` trae `MCP_HTTP_TOKEN` y `MCP_DB_PASSWORD`.
+Instala `requirements-mcp.txt` si hace falta y, si `mcp_readonly` no existe, lo crea con
+`SELECT` sobre las tablas de `allowlist.py` usando `DB_USER`. Los valores de `.env`
+mandan sobre variables viejas exportadas en la terminal. `./run.sh --no-mcp` lo omite.
 
 ## Uso local (stdio)
 
@@ -148,6 +156,9 @@ desactiva, por ejemplo si se mueve a un servicio aparte de Railway.
 | `compras_por_producto` | Compras por producto/variedad |
 | `compras_por_productor` | Compras por productor |
 | `saldo_mensual` | Saldos por banco y mes |
+| `resumen_cfdi` | Facturas CFDI registradas en el ERP por periodo, tipo (I/E/P) y estado |
+| `listar_cfdi` | Detalle de CFDI: folio, UUID, cliente, monto, estado (filtros tipo/estado/cliente) |
+| `cfdi_descargados_sat` | CFDI bajados del SAT en el Centro SAT, emitidos o recibidos |
 | `consultar_sql` | SELECT ad-hoc validado |
 
 ## Ejemplos de preguntas
