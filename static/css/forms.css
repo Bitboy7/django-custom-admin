@@ -334,3 +334,136 @@ body.app-ventas.model-ventas.change-form .card.ventas-grid > .card-body > .form-
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ═══════════════════════════════════════════════════════════════
+ *  MODO OSCURO — campos y Select2
+ *  Jazzmin/AdminLTE y select2.css pintan los campos de blanco con
+ *  selectores más específicos; aquí se fuerzan los tokens del tema.
+ *  Fondo del campo: --field-bg (tokens.css), un tono bajo la tarjeta.
+ * ═══════════════════════════════════════════════════════════════ */
+html[data-theme="dark"] .content-wrapper :is(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="range"]):not([type="color"]):not([type="image"]),
+  textarea,
+  select,
+  .form-control
+) {
+  background-color: var(--field-bg) !important;
+  color: var(--text-primary) !important;
+  border-color: var(--border-strong);
+  caret-color: var(--light-blue);
+}
+html[data-theme="dark"] .content-wrapper :is(input, textarea)::placeholder {
+  color: var(--text-muted) !important;
+  opacity: 1;
+}
+html[data-theme="dark"] .content-wrapper :is(input, textarea, select):is([readonly], :disabled) {
+  background-color: var(--field-bg-disabled) !important;
+  color: var(--text-secondary) !important;
+}
+html[data-theme="dark"] .content-wrapper select:not([multiple]) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23b8c0cc' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+html[data-theme="dark"] select option,
+html[data-theme="dark"] select optgroup {
+  background-color: var(--surface-card);
+  color: var(--text-primary);
+}
+/* Autocompletado del navegador (Chrome/Brave lo pinta amarillo/blanco). */
+html[data-theme="dark"] .content-wrapper :is(input, textarea, select):-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 100px var(--field-bg) inset !important;
+  -webkit-text-fill-color: var(--text-primary) !important;
+}
+
+/* Select2 — cualquier tema (default de Jazzmin, admin-autocomplete de Django).
+   Se escribe sin :is() y con html.dark como respaldo del atributo. */
+html[data-theme="dark"] .select2-container .select2-selection--single,
+html[data-theme="dark"] .select2-container .select2-selection--multiple,
+html.dark .select2-container .select2-selection--single,
+html.dark .select2-container .select2-selection--multiple {
+  background-color: var(--field-bg) !important;
+  border-color: var(--border-strong) !important;
+  color: var(--text-primary) !important;
+}
+html[data-theme="dark"] .select2-container .select2-selection__rendered,
+html.dark .select2-container .select2-selection__rendered {
+  color: var(--text-primary) !important;
+}
+html[data-theme="dark"] .select2-container .select2-selection__placeholder,
+html[data-theme="dark"] .select2-container .select2-selection__clear,
+html.dark .select2-container .select2-selection__placeholder,
+html.dark .select2-container .select2-selection__clear {
+  color: var(--text-muted) !important;
+}
+html[data-theme="dark"] .select2-container .select2-selection--single .select2-selection__arrow b,
+html.dark .select2-container .select2-selection--single .select2-selection__arrow b {
+  border-top-color: var(--text-secondary) !important;
+}
+html[data-theme="dark"] .select2-container.select2-container--open .select2-selection--single .select2-selection__arrow b,
+html.dark .select2-container.select2-container--open .select2-selection--single .select2-selection__arrow b {
+  border-top-color: transparent !important;
+  border-bottom-color: var(--text-secondary) !important;
+}
+html[data-theme="dark"] .select2-container.select2-container--focus .select2-selection,
+html[data-theme="dark"] .select2-container.select2-container--open .select2-selection,
+html.dark .select2-container.select2-container--focus .select2-selection,
+html.dark .select2-container.select2-container--open .select2-selection {
+  border-color: var(--light-blue) !important;
+}
+html[data-theme="dark"] .select2-container.select2-container--disabled .select2-selection,
+html.dark .select2-container.select2-container--disabled .select2-selection {
+  background-color: var(--field-bg-disabled) !important;
+}
+html[data-theme="dark"] .select2-container .select2-selection--multiple .select2-selection__choice,
+html.dark .select2-container .select2-selection--multiple .select2-selection__choice {
+  background-color: var(--surface-hover) !important;
+  border-color: var(--border-strong) !important;
+  color: var(--text-primary) !important;
+}
+html[data-theme="dark"] .select2-container .select2-selection__choice__remove,
+html.dark .select2-container .select2-selection__choice__remove {
+  color: var(--text-muted) !important;
+}
+
+/* Select2: el desplegable (se monta en <body>, fuera de .content-wrapper) */
+html[data-theme="dark"] .select2-dropdown,
+html.dark .select2-dropdown {
+  background-color: var(--surface-card) !important;
+  border-color: var(--border-strong) !important;
+  color: var(--text-primary) !important;
+}
+html[data-theme="dark"] .select2-container .select2-search__field,
+html.dark .select2-container .select2-search__field {
+  background-color: var(--field-bg) !important;
+  border-color: var(--border-strong) !important;
+  color: var(--text-primary) !important;
+}
+html[data-theme="dark"] .select2-container .select2-search__field:focus,
+html.dark .select2-container .select2-search__field:focus {
+  border-color: var(--light-blue) !important;
+  outline: none;
+}
+html[data-theme="dark"] .select2-container .select2-results__option,
+html.dark .select2-container .select2-results__option {
+  background-color: transparent;
+  color: var(--text-primary) !important;
+}
+html[data-theme="dark"] .select2-container .select2-results__option[aria-selected="true"],
+html.dark .select2-container .select2-results__option[aria-selected="true"] {
+  background-color: var(--surface-hover) !important;
+}
+/* Va después y con más peso que [aria-selected="true"] para ganar cuando coinciden. */
+html[data-theme="dark"] .select2-container .select2-results__option.select2-results__option--highlighted[aria-selected],
+html.dark .select2-container .select2-results__option.select2-results__option--highlighted[aria-selected] {
+  background-color: var(--charcoal-blue) !important;
+  color: #ffffff !important;
+}
+html[data-theme="dark"] .select2-container .select2-results__option[aria-disabled="true"],
+html[data-theme="dark"] .select2-container .select2-results__message,
+html.dark .select2-container .select2-results__option[aria-disabled="true"],
+html.dark .select2-container .select2-results__message {
+  color: var(--text-muted) !important;
+}
+html[data-theme="dark"] .select2-container .select2-results__group,
+html.dark .select2-container .select2-results__group {
+  color: var(--text-secondary) !important;
+}
