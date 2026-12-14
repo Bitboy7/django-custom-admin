@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.urls import path, include
 from django.conf.urls.i18n import i18n_patterns
 from catalogo.views import index, data
-from .views import export_full_report_to_excel, currency_conversion_api, currency_test_view, user_manual_view, custom_admin_index, profile_settings_view
+from .views import export_full_report_to_excel, currency_conversion_api, currency_test_view, user_manual_view, custom_admin_index, profile_settings_view, panel_datos_view
 from .assistant_views import asistente_view, asistente_chat_api
 from ventas.views import ventas_balances
 from django.conf import settings
@@ -59,6 +59,8 @@ urlpatterns += i18n_patterns(
         'admin/login/',
         RedirectView.as_view(pattern_name='two_factor:login', query_string=True),
     ),
+    # Cifras del panel de inicio (fragmento; antes del catch-all del admin).
+    path('admin/panel/datos/', admin.site.admin_view(panel_datos_view), name='panel_datos'),
     path("admin/", admin.site.urls),
     path("admin/dashboard/", custom_admin_index, name='custom_admin_index'),
     path('manual/', user_manual_view, name='user_manual'),

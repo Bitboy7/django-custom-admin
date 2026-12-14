@@ -1,0 +1,191 @@
+{% load gastos_tags humanize %}
+{# Fragmento del panel de inicio: lo pide index.html por fetch (app.views.panel_datos_view). #}
+<div class="panel-datos" data-generado="{{ generado|date:'c' }}">
+
+  {# ── Cifras: resultado del mes y cartera ─────────────────────────── #}
+  <div class="panel-kpis">
+    <section class="panel-grupo" aria-labelledby="pgMes">
+      <header class="panel-grupo__head">
+        <h2 id="pgMes" class="panel-grupo__titulo">Resultado de {{ mes_actual }}</h2>
+        <span class="panel-grupo__nota">Mes en curso</span>
+      </header>
+      <div class="panel-grupo__cifras">
+        <a class="panel-kpi" href="{% url 'admin:ventas_ventas_changelist' %}">
+          <span class="panel-kpi__label">Ventas</span>
+          <span class="panel-kpi__valor">${{ total_ventas|us_currency:0 }}</span>
+          <span class="panel-kpi__pie">{% include 'admin/partials/panel_variacion.html' with v=var_ventas sube_bien=True anterior=ventas_mes_anterior mes=mes_anterior %}</span>
+        </a>
+        <a class="panel-kpi" href="{% url 'admin:gastos_gastos_changelist' %}">
+          <span class="panel-kpi__label">Gastos</span>
+          <span class="panel-kpi__valor">${{ total_gastos|us_currency:0 }}</span>
+          <span class="panel-kpi__pie">{% include 'admin/partials/panel_variacion.html' with v=var_gastos sube_bien=False anterior=gastos_mes_anterior mes=mes_anterior %}</span>
+        </a>
+        <a class="panel-kpi" href="{% url 'admin:gastos_compra_changelist' %}">
+          <span class="panel-kpi__label">Compras</span>
+          <span class="panel-kpi__valor">${{ total_compras|us_currency:0 }}</span>
+          <span class="panel-kpi__pie">{% include 'admin/partials/panel_variacion.html' with v=var_compras sube_bien=False anterior=compras_mes_anterior mes=mes_anterior %}</span>
+        </a>
+        <div class="panel-kpi panel-kpi--total">
+          <span class="panel-kpi__label">Balance neto</span>
+          <span class="panel-kpi__valor erp-tono--{% if balance_neto < 0 %}riesgo{% else %}ok{% endif %}">{% if balance_neto < 0 %}&minus;{% endif %}${{ balance_abs|us_currency:0 }}</span>
+          <span class="panel-kpi__pie">
+            {% if margen_pct is None %}
+              <span class="panel-kpi__ref">Sin ventas este mes</span>
+            {% else %}
+              <span class="panel-kpi__ref">Margen <strong>{{ margen_pct|floatformat:"1u" }} %</strong></span>
+            {% endif %}
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel-grupo" aria-labelledby="pgCartera">
+      <header class="panel-grupo__head">
+        <h2 id="pgCartera" class="panel-grupo__titulo">Cartera por cobrar</h2>
+        <span class="panel-grupo__nota">Saldo al día</span>
+      </header>
+      <div class="panel-grupo__cifras">
+        <a class="panel-kpi" href="{% url 'admin:ventas_ventas_changelist' %}?estado_cobranza__exact=Pendiente">
+          <span class="panel-kpi__label">Vigente</span>
+          <span class="panel-kpi__valor">${{ ventas_vigentes|us_currency:0 }}</span>
+          <span class="panel-kpi__pie"><span class="panel-kpi__ref">{{ ventas_vigentes_count }} factura{{ ventas_vigentes_count|pluralize }}</span></span>
+        </a>
+        <a class="panel-kpi" href="{% url 'admin:ventas_ventas_changelist' %}?estado_cobranza__exact=Vencido">
+          <span class="panel-kpi__label">Vencida</span>
+          <span class="panel-kpi__valor{% if ventas_vencidas %} erp-tono--riesgo{% endif %}">${{ ventas_vencidas|us_currency:0 }}</span>
+          <span class="panel-kpi__pie">
+            {% if ventas_vencidas_count %}
+              <span class="erp-insignia erp-insignia--riesgo">{{ ventas_vencidas_count }} factura{{ ventas_vencidas_count|pluralize }}</span>
+            {% else %}
+              <span class="erp-insignia erp-insignia--ok">Sin vencidas</span>
+            {% endif %}
+          </span>
+        </a>
+        <div class="panel-kpi">
+          <span class="panel-kpi__label">Morosidad</span>
+          <span class="panel-kpi__valor{% if morosidad_pct >= 30 %} erp-tono--riesgo{% elif morosidad_pct >= 10 %} erp-tono--aviso{% endif %}">{{ morosidad_pct|floatformat:"1u" }} %</span>
+          <span class="panel-kpi__pie">
+            <span class="panel-medidor" role="img" aria-label="{{ morosidad_pct|floatformat:"1u" }} % de la cartera está vencida">
+              <span class="panel-medidor__vigente" style="width: {{ vigente_pct|floatformat:'1u' }}%"></span>
+            </span>
+          </span>
+        </div>
+        <a class="panel-kpi" href="{% url 'admin:ventas_cliente_changelist' %}">
+          <span class="panel-kpi__label">Clientes activos</span>
+          <span class="panel-kpi__valor">{{ total_clientes|intcomma }}</span>
+          <span class="panel-kpi__pie"><span class="panel-kpi__ref">{% if clientes_nuevos %}+{{ clientes_nuevos }} nuevo{{ clientes_nuevos|pluralize }} en {{ mes_actual }}{% else %}Sin altas en {{ mes_actual }}{% endif %}</span></span>
+        </a>
+      </div>
+    </section>
+  </div>
+
+  {# ── Gráficas ───────────────────────────────────────────────────── #}
+  <div class="panel-fila panel-fila--graficas">
+    <section class="panel-tarjeta panel-tarjeta--ancha" aria-labelledby="pcFlujo">
+      <header class="panel-tarjeta__head">
+        <div>
+          <h2 id="pcFlujo" class="panel-tarjeta__titulo">Ventas y egresos</h2>
+          <p class="panel-tarjeta__sub">Últimos 6 meses · egresos = gastos + compras · la línea es el balance</p>
+        </div>
+        <div class="panel-leyenda" aria-hidden="true">
+          <span><i class="panel-leyenda__muestra panel-leyenda__muestra--ventas"></i>Ventas</span>
+          <span><i class="panel-leyenda__muestra panel-leyenda__muestra--egresos"></i>Egresos</span>
+          <span><i class="panel-leyenda__linea"></i>Balance</span>
+        </div>
+      </header>
+      <div class="panel-tarjeta__cuerpo panel-grafica">
+        <canvas id="panelFlujo" role="img" aria-label="Ventas, egresos y balance de los últimos seis meses"></canvas>
+      </div>
+    </section>
+
+    <section class="panel-tarjeta" aria-labelledby="pcCartera">
+      <header class="panel-tarjeta__head">
+        <div>
+          <h2 id="pcCartera" class="panel-tarjeta__titulo">Cartera de cobro</h2>
+          <p class="panel-tarjeta__sub">Vigente contra vencida</p>
+        </div>
+      </header>
+      <div class="panel-tarjeta__cuerpo panel-dona">
+        {% if cartera_total %}
+          <div class="panel-dona__lienzo">
+            <canvas id="panelCartera" role="img" aria-label="Cartera: {{ vigente_pct|floatformat:"0u" }} % vigente, {{ morosidad_pct|floatformat:"0u" }} % vencida"></canvas>
+            <div class="panel-dona__centro">
+              <span class="panel-dona__cifra">${{ cartera_total|us_currency:0 }}</span>
+              <span class="panel-dona__texto">por cobrar</span>
+            </div>
+          </div>
+        {% else %}
+          <div class="panel-vacio">
+            <i class="fas fa-circle-check" aria-hidden="true"></i>
+            <p>No hay saldos por cobrar.</p>
+          </div>
+        {% endif %}
+      </div>
+      {% if cartera_total %}
+      <footer class="panel-tarjeta__pie panel-dona__pie">
+        <span><i class="erp-punto erp-punto--info" aria-hidden="true"></i>Vigente <strong>${{ ventas_vigentes|us_currency:0 }}</strong></span>
+        <span><i class="erp-punto erp-punto--riesgo" aria-hidden="true"></i>Vencida <strong>${{ ventas_vencidas|us_currency:0 }}</strong></span>
+      </footer>
+      {% endif %}
+    </section>
+  </div>
+
+  {# ── Gastos por categoría y actividad ───────────────────────────── #}
+  <div class="panel-fila panel-fila--inferior">
+    <section class="panel-tarjeta" aria-labelledby="pcCategorias">
+      <header class="panel-tarjeta__head">
+        <div>
+          <h2 id="pcCategorias" class="panel-tarjeta__titulo">Gastos por categoría</h2>
+          <p class="panel-tarjeta__sub">{{ mes_actual|capfirst }} · principales 6</p>
+        </div>
+        <a class="panel-enlace" href="{% url 'admin:gastos_gastos_changelist' %}">Ver gastos <i class="fas fa-chevron-right" aria-hidden="true"></i></a>
+      </header>
+      <div class="panel-tarjeta__cuerpo">
+        {% if categorias %}
+          <ol class="panel-barras">
+            {% for c in categorias %}
+            <li class="panel-barras__fila">
+              <div class="panel-barras__texto">
+                <span class="panel-barras__nombre" title="{{ c.nombre }}">{{ c.nombre }}</span>
+                <span class="panel-barras__monto">${{ c.monto|us_currency:0 }} <small>{{ c.pct|floatformat:"0u" }} %</small></span>
+              </div>
+              <span class="panel-barras__pista"><span class="panel-barras__barra" style="width: {{ c.ancho|floatformat:'1u' }}%"></span></span>
+            </li>
+            {% endfor %}
+          </ol>
+        {% else %}
+          <div class="panel-vacio">
+            <i class="fas fa-receipt" aria-hidden="true"></i>
+            <p>Aún no hay gastos registrados en {{ mes_actual }}.</p>
+            <a class="panel-enlace" href="{% url 'admin:gastos_gastos_add' %}">Registrar un gasto</a>
+          </div>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="panel-tarjeta panel-tarjeta--ancha" aria-labelledby="pcActividad">
+      <header class="panel-tarjeta__head">
+        <div>
+          <h2 id="pcActividad" class="panel-tarjeta__titulo">Actividad reciente</h2>
+          <p class="panel-tarjeta__sub">Últimos movimientos en el sistema</p>
+        </div>
+        <a class="panel-enlace" href="{% url 'admin:auditoria_logactividad_changelist' %}">Ver bitácora <i class="fas fa-chevron-right" aria-hidden="true"></i></a>
+      </header>
+      <ul class="panel-actividad">
+        {% for act in recent_activities %}
+        <li class="panel-actividad__item">
+          <span class="panel-actividad__icono erp-insignia--{% if act.status == 'success' %}ok{% elif act.status == 'warning' %}aviso{% elif act.status == 'error' %}riesgo{% else %}info{% endif %}" aria-hidden="true"><i class="fas {{ act.icon }}"></i></span>
+          <span class="panel-actividad__texto">
+            <span class="panel-actividad__desc" title="{{ act.description }}">{{ act.description }}</span>
+            <span class="panel-actividad__meta">{{ act.user }} · <time datetime="{{ act.timestamp|date:'c' }}">{{ act.timestamp|naturaltime }}</time></span>
+          </span>
+        </li>
+        {% empty %}
+        <li class="panel-vacio"><p>Sin actividad reciente.</p></li>
+        {% endfor %}
+      </ul>
+    </section>
+  </div>
+
+  <script type="application/json" id="panelSeries">{{ panel_series|safe }}</script>
+</div>

@@ -203,6 +203,7 @@ def dashboard_callback(request, context):
         meses_labels = []
         gastos_mensuales = []
         ventas_mensuales = []
+        compras_mensuales = []
         
         for i in range(6):
             mes = (current_month - i - 1) % 12 + 1
@@ -221,6 +222,12 @@ def dashboard_callback(request, context):
                 fecha_salida_manifiesto__year=año
             ).aggregate(total=Sum('monto'))['total'] or 0
             ventas_mensuales.insert(0, float(ventas_mes))
+
+            compras_mes = Compra.objects.filter(
+                fecha_compra__month=mes,
+                fecha_compra__year=año
+            ).aggregate(total=Sum('monto_total'))['total'] or 0
+            compras_mensuales.insert(0, float(compras_mes))
         
         # Actividad reciente
         _ACCION_META = {
@@ -381,6 +388,8 @@ def dashboard_callback(request, context):
         meses_labels = ['01/2025', '02/2025', '03/2025', '04/2025', '05/2025', '06/2025']
         gastos_mensuales = [0, 0, 0, 0, 0, 0]
         ventas_mensuales = [0, 0, 0, 0, 0, 0]
+        compras_mensuales = [0, 0, 0, 0, 0, 0]
+        ventas_mes_anterior = gastos_mes_anterior = compras_mes_anterior = 0
         recent_activities = []
         total_users = User.objects.count()
 
@@ -411,6 +420,10 @@ def dashboard_callback(request, context):
         'meses_labels': _json_for_script(meses_labels),
         'gastos_mensuales': _json_for_script(gastos_mensuales),
         'ventas_mensuales': _json_for_script(ventas_mensuales),
+        'compras_mensuales': _json_for_script(compras_mensuales),
+        'ventas_mes_anterior': ventas_mes_anterior,
+        'gastos_mes_anterior': gastos_mes_anterior,
+        'compras_mes_anterior': compras_mes_anterior,
         'recent_activities': recent_activities,
         'total_users': total_users,
         'last_login': request.user.last_login,
@@ -419,8 +432,93 @@ def dashboard_callback(request, context):
         'current_month_name': now.strftime('%B'),
         'total_categorias': len(gastos_categorias_labels)
     })
-    
+
     return context
+
+
+_MESES_ES = [
+    'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
+    'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
+]
+
+
+def _variacion(actual, anterior):
+    """% de cambio contra el mes anterior, o None si no hay base comparable.
+
+    El mes en curso va a medias: si todavía no hay movimientos se devuelve
+    None en lugar de un -100 % que alarma sin decir nada.
+    """
+    actual, anterior = float(actual or 0), float(anterior or 0)
+    if anterior == 0 or actual == 0:
+        return None
+    return (actual - anterior) / abs(anterior) * 100
+
+
+def panel_datos_view(request):
+    """Fragmento con las cifras del panel de inicio (se pide por fetch).
+
+    El índice del admin se pinta al instante con skeletons y luego pide este
+    fragmento, así el primer vistazo no espera las ~40 consultas del resumen.
+    Se registra con ``admin.site.admin_view`` (staff + 2FA del middleware).
+    """
+    context = dashboard_callback(request, {})
+    now = timezone.localtime()
+    mes_anterior = 12 if now.month == 1 else now.month - 1
+
+    ventas = float(context['total_ventas'] or 0)
+    gastos = float(context['total_gastos'] or 0)
+    compras = float(context['total_compras'] or 0)
+    balance = float(context['balance_neto'] or 0)
+    vigente = float(context['ventas_vigentes'] or 0)
+    vencida = float(context['ventas_vencidas'] or 0)
+    cartera = vigente + vencida
+    balance_anterior = (
+        float(context['ventas_mes_anterior'] or 0)
+        - float(context['gastos_mes_anterior'] or 0)
+        - float(context['compras_mes_anterior'] or 0)
+    )
+
+    labels = json.loads(context['gastos_categorias_labels'])
+    datos = json.loads(context['gastos_categorias_data'])
+    total_cat = sum(datos) or 1
+    maximo = max(datos) if datos else 1
+    categorias = [
+        {
+            'nombre': nombre or 'Sin categoría',
+            'monto': monto,
+            'pct': monto / total_cat * 100,
+            'ancho': max(monto / maximo * 100, 2),
+        }
+        for nombre, monto in zip(labels, datos)
+    ]
+
+    context.update({
+        'mes_actual': _MESES_ES[now.month - 1],
+        'mes_anterior': _MESES_ES[mes_anterior - 1],
+        'egresos_mes': gastos + compras,
+        'margen_pct': (balance / ventas * 100) if ventas else None,
+        'morosidad_pct': (vencida / cartera * 100) if cartera else 0,
+        'vigente_pct': (vigente / cartera * 100) if cartera else 0,
+        'cartera_total': cartera,
+        'var_ventas': _variacion(ventas, context['ventas_mes_anterior']),
+        'var_gastos': _variacion(gastos, context['gastos_mes_anterior']),
+        'var_compras': _variacion(compras, context['compras_mes_anterior']),
+        'var_balance': _variacion(balance, balance_anterior),
+        'balance_anterior': balance_anterior,
+        'balance_abs': abs(balance),
+        'balance_anterior_abs': abs(balance_anterior),
+        'categorias': categorias,
+        'generado': now,
+        'panel_series': _json_for_script({
+            'meses': json.loads(context['meses_labels']),
+            'ventas': json.loads(context['ventas_mensuales']),
+            'gastos': json.loads(context['gastos_mensuales']),
+            'compras': json.loads(context['compras_mensuales']),
+            'vigente': vigente,
+            'vencida': vencida,
+        }),
+    })
+    return render(request, 'admin/partials/panel_datos.html', context)
 
 
 @login_required
