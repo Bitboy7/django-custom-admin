@@ -14,34 +14,34 @@
  */
 
 /* -- 1. Design Tokens (variables CSS, tema claro/oscuro) ---------- */
-@import url('tokens.css');
+@import url('tokens.css?v=20261214');
 
 /* -- 2. Base (reset, tipografia Inter + JetBrains Mono) ---------- */
-@import url('base.css');
+@import url('base.css?v=20261214');
 
 /* -- 3. Layout (navbar, sidebar, breadcrumbs) --------------------- */
-@import url('layout.css');
+@import url('layout.css?v=20261214');
 
 /* -- 4. Components (botones, cards, badges, toasts, tooltips) ---- */
-@import url('components.css');
+@import url('components.css?v=20261214');
 
 /* -- 5. Forms (inputs, selects, fieldsets, validacion) ----------- */
-@import url('forms.css');
+@import url('forms.css?v=20261214');
 
 /* -- 6. Tables (admin tables, DataTables, paginacion) ------------ */
-@import url('tables.css');
+@import url('tables.css?v=20261214');
 
 /* -- 7. Dashboard (KPI cards, charts, activity) ------------------ */
-@import url('dashboard.css');
+@import url('dashboard.css?v=20261214');
 
 /* -- 8. Login (editorial agricultural brutalism) ----------------- */
-@import url('login.css');
+@import url('login.css?v=20261214');
 
 /* -- Money widget compat (consolidado en forms.css) -------------- */
-@import url('money_widget.css');
+@import url('money_widget.css?v=20261214');
 
 /* -- DataTables buttons compat (consolidado en tables.css) ------- */
-@import url('datatables-buttons.css');
+@import url('datatables-buttons.css?v=20261214');
 
 /* -- 9. Polish (transiciones de pagina + relieve de botones) ----- */
-@import url('polish.css');
+@import url('polish.css?v=20261214');

@@ -27,6 +27,7 @@ static/css/output.css
 
 # C extensions
 *.so
+.impeccable
 
 # Distribution / packaging
 .Python

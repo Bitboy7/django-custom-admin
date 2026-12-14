@@ -1,0 +1,16 @@
+{% comment %}
+Comparación contra el mes anterior para un KPI del panel.
+  v         % de cambio (None si el mes no tiene base comparable)
+  sube_bien True si subir es bueno (ventas, balance); False para egresos
+  anterior  monto del mes anterior (se muestra cuando no hay %)
+  mes       nombre del mes anterior
+{% endcomment %}{% load gastos_tags %}{% if v is None %}
+<span class="panel-kpi__ref">{{ mes|capfirst }}: ${{ anterior|us_currency:0 }}</span>
+{% else %}
+<span class="panel-kpi__var erp-insignia erp-insignia--{% if v >= 0 %}{% if sube_bien %}ok{% else %}aviso{% endif %}{% else %}{% if sube_bien %}riesgo{% else %}ok{% endif %}{% endif %}">
+  <i class="fas fa-arrow-{% if v >= 0 %}up{% else %}down{% endif %}" aria-hidden="true"></i>
+  <span class="sr-only">{% if v >= 0 %}Sube{% else %}Baja{% endif %}</span>
+  {% if v >= 0 %}{{ v|floatformat:"1u" }}{% else %}{{ v|floatformat:"1u"|cut:"-" }}{% endif %} %
+</span>
+<span class="panel-kpi__ref">vs {{ mes }}</span>
+{% endif %}

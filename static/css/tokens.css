@@ -83,6 +83,7 @@
   --border-default: #d8dce6;
   --border-strong: #b8c0cc;
   --border-focus: var(--light-blue);
+  --field-bg: var(--surface-card); /* fondo de inputs/selects */
 
   /* Text — tonos fríos sobre fondo ghost-white */
   --text-primary: var(--black);
@@ -227,6 +228,9 @@
 /* ── THEME: DARK ──────────────────────────────────────────────── */
 [data-theme="dark"] {
   color-scheme: dark;
+
+  --field-bg: #1c2228; /* campos un tono más hundidos que la tarjeta */
+  --field-bg-disabled: #2a323a;
 
   --surface-bg: #1a1f24;
   --surface-card: #242b32;

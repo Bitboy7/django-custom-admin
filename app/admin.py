@@ -12,7 +12,6 @@ from django.shortcuts import render
 from django.contrib.auth.forms import AdminPasswordChangeForm, UserChangeForm, UserCreationForm
 from django.contrib.admin import ModelAdmin
 from .permissions import RoleManager, can_manage_users
-from .views import dashboard_callback
 
 
 # Función para sobrescribir el admin index
@@ -23,13 +22,8 @@ def custom_admin_index(self, request, extra_context=None):
     # Llamar al método original para obtener el contexto
     response = original_index(request, extra_context)
     
-    # Si la respuesta tiene context_data, agregar nuestros datos
-    if hasattr(response, 'context_data'):
-        context = response.context_data
-        # Agregar datos del dashboard
-        context = dashboard_callback(request, context)
-        response.context_data = context
-    
+    # Las cifras del panel ya no se calculan aquí: la página se pinta al
+    # instante con skeletons y las pide a ``panel_datos`` (app/views.py).
     return response
 
 

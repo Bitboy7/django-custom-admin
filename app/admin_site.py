@@ -2,7 +2,6 @@
 from django.contrib.admin import AdminSite
 from django.template.response import TemplateResponse
 from two_factor.admin import AdminSiteOTPRequiredMixin
-from .views import dashboard_callback
 
 
 class CustomAdminSite(AdminSiteOTPRequiredMixin, AdminSite):
@@ -15,15 +14,8 @@ class CustomAdminSite(AdminSiteOTPRequiredMixin, AdminSite):
         Displays the main admin index page, which lists all of the installed
         apps that have been registered in this site.
         """
+        # Las cifras del panel se piden aparte (panel_datos, app/views.py).
         response = super().index(request, extra_context)
-        
-        # Solo agregar datos del dashboard si estamos en la página principal
-        if hasattr(response, 'context_data'):
-            context = response.context_data
-            # Llamar al dashboard_callback para obtener los datos
-            context = dashboard_callback(request, context)
-            response.context_data = context
-        
         return response
 
 
