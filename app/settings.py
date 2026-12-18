@@ -122,18 +122,18 @@ def _enlace(nombre, url, icono, permiso):
 
 
 SIDEBAR_SECTIONS = [
+    ("Gastos y compras", "fas fa-file-invoice-dollar", [
+        _enlace("Registro de gastos", "admin:gastos_gastos_changelist", "fas fa-receipt", "gastos.view_gastos"),
+        _enlace("Compras de fruta", "admin:gastos_compra_changelist", "fas fa-apple-alt", "gastos.view_compra"),
+        _enlace("Subir factura (IA)", "/ingresar-factura/", "fas fa-robot", "gastos.add_gastos"),
+        _enlace("Comprobantes (OCR)", "admin:gastos_comprobantegasto_changelist", "fas fa-camera", "gastos.view_comprobantegasto"),
+    ]),
     ("Ventas y cobros", "fas fa-store", [
         _enlace("Registro de ventas", "admin:ventas_ventas_changelist", "fas fa-cash-register", "ventas.view_ventas"),
         _enlace("Clientes", "admin:ventas_cliente_changelist", "fas fa-user-circle", "ventas.view_cliente"),
         _enlace("Pagos recibidos", "admin:ventas_pagoventa_changelist", "fas fa-money-check-alt", "ventas.view_pagoventa"),
         _enlace("Anticipos", "admin:ventas_anticipo_changelist", "fas fa-hand-holding-usd", "ventas.view_anticipo"),
         _enlace("Estados de cuenta", "admin:ventas_estadocuentacliente_changelist", "fas fa-file-invoice", "ventas.view_estadocuentacliente"),
-    ]),
-    ("Gastos y compras", "fas fa-file-invoice-dollar", [
-        _enlace("Registro de gastos", "admin:gastos_gastos_changelist", "fas fa-receipt", "gastos.view_gastos"),
-        _enlace("Compras de fruta", "admin:gastos_compra_changelist", "fas fa-apple-alt", "gastos.view_compra"),
-        _enlace("Subir factura (IA)", "/ingresar-factura/", "fas fa-robot", "gastos.add_gastos"),
-        _enlace("Comprobantes (OCR)", "admin:gastos_comprobantegasto_changelist", "fas fa-camera", "gastos.view_comprobantegasto"),
     ]),
     ("Facturación", "fas fa-landmark", [
         _enlace("Centro SAT", "admin:ventas_solicituddescargasat_centro", "fas fa-cloud-download-alt", "ventas.view_solicituddescargasat"),
@@ -212,8 +212,9 @@ JAZZMIN_SETTINGS = {
     # Copyright on the footer
     "copyright": "Agricola de la Costa San Luis S.P.R. de R.L. de C.V.",
     
-    # Una sola barra de búsqueda → sin duplicados en la navbar
-    "search_model": ["auth.User"],
+    # Una sola barra de búsqueda: CFDI por UUID, folio, cliente o sucursal
+    # (campos en DocumentoCFDIAdmin.search_fields).
+    "search_model": ["ventas.DocumentoCFDI"],
     
     # Field name on user model that contains avatar ImageField/URLField/Charfield or a callable that receives the user
     "user_avatar": _get_user_avatar,
@@ -223,10 +224,12 @@ JAZZMIN_SETTINGS = {
     ############
     
     # Links to put along the top menu
-    # Solo accesos rápidos no disponibles en sidebar.
-    # "Gastos" dropdown se eliminó — ya existe en la barra lateral.
+    # Accesos rápidos de uso diario.
     "topmenu_links": [
         {"name": "Panel de Control", "url": "admin:index", "permissions": ["auth.view_user"]},
+        {"name": "Gastos", "url": "admin:gastos_gastos_changelist", "permissions": ["gastos.view_gastos"]},
+        {"name": "Ventas", "url": "admin:ventas_ventas_changelist", "permissions": ["ventas.view_ventas"]},
+        {"name": "Clientes", "url": "admin:ventas_cliente_changelist", "permissions": ["ventas.view_cliente"]},
     ],
     
     #############
