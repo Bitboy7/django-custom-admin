@@ -4055,7 +4055,10 @@ class DocumentoCFDIAdmin(ModelAdmin):
         UUIDDocumentoCFDIFilter,
         'fecha_emision',
     )
-    search_fields = ('folio', 'uuid', 'cliente__nombre', 'venta__carga')
+    search_fields = (
+        'folio', 'uuid', 'cliente__nombre', 'cliente__rfc',
+        'venta__sucursal_id__nombre', 'venta__carga',
+    )
     date_hierarchy = 'fecha_emision'
     list_per_page = 30
     list_select_related = ('cliente',)

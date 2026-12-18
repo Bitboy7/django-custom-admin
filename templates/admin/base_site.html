@@ -178,6 +178,7 @@
   var FALLBACK = "{% static 'img/logo-sm.png' %}";
   var LOGO_SRC = LOGO || FALLBACK;
   var IS_MAC   = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || '');
+  var PUEDE_BUSCAR_CFDI = {% if perms.ventas.view_documentocfdi %}true{% else %}false{% endif %};
   var NAV_EXP  = {% if site_config_global and site_config_global.navigation_expanded %}true{% else %}false{% endif %};
   var PROF_URL = "{% url 'profile_settings' %}";
 
@@ -298,6 +299,8 @@
     /* Search: leading icon, shortcut hint, ⌘/Ctrl + K focus */
     var forms = navbar.querySelectorAll('form.d-flex');
     Array.prototype.forEach.call(forms, function (form) {
+      /* El buscador abre Documentos CFDI: sin ese permiso daría 403. */
+      if (!PUEDE_BUSCAR_CFDI) { form.parentNode.removeChild(form); return; }
       form.setAttribute('role', 'search');
 
       var group = form.querySelector('.input-group');
@@ -321,8 +324,8 @@
         else group.appendChild(kbd);
       }
 
-      input.placeholder = 'Buscar usuarios…';
-      input.setAttribute('aria-label', 'Buscar usuarios');
+      input.placeholder = 'CFDI: UUID, cliente o sucursal…';
+      input.setAttribute('aria-label', 'Buscar CFDI por UUID, cliente o sucursal');
 
       var submitEl = group.querySelector('button');
       if (submitEl) {

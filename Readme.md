@@ -5,29 +5,50 @@
   <p><em>ERP administrativo y financiero con inteligencia artificial para operaciones agrícolas</em></p>
 </div>
 
-<p align="center">
-  <a href="https://www.djangoproject.com/"><img src="https://img.shields.io/badge/Django-5.1-green.svg" alt="Django"></a>
-  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.12+-blue.svg" alt="Python"></a>
-  <a href="https://www.mysql.com/"><img src="https://img.shields.io/badge/MySQL-8.0-orange.svg" alt="MySQL"></a>
-  <a href="https://redis.io/"><img src="https://img.shields.io/badge/Redis-7.2-red.svg" alt="Redis"></a>
-  <img src="https://img.shields.io/badge/Docker-Ready-2496ED.svg" alt="Docker">
-  <img src="https://img.shields.io/badge/2FA-Required-critical.svg" alt="2FA Required">
-</p>
+---
+
+## El problema que resolvemos
+
+Agrícola de la Costa llevaba sus finanzas repartidas entre hojas de cálculo, facturas en PDF/XML, estados de cuenta bancarios y el portal del SAT. Eso provocaba:
+
+- **Captura lenta y con errores**: cada gasto y cada factura se transcribía a mano.
+- **Poca visibilidad**: saber cuánto se vendió, cuánto se gastó o cuánto debe un cliente, por sucursal o categoría, requería armar reportes a mano.
+- **Cobranza difícil de seguir**: ventas, anticipos y pagos (en MXN y USD) no se cruzaban con los CFDI emitidos, así que los saldos de clientes no eran confiables.
+- **Conciliación fiscal manual**: comparar lo registrado contra lo que el SAT tiene timbrado implicaba descargar y revisar XML uno por uno.
+- **Control de acceso débil**: información financiera sensible sin permisos por rol ni registro de quién cambió qué.
+
+### Lo resuelto hasta la fecha
+
+- **Un solo sistema** para gastos, compras de fruta, ventas nacionales y de exportación, clientes, tesorería, capital e inversiones.
+- **Menos captura manual**: facturas leídas con IA y comprobantes leídos por OCR.
+- **Cuentas por cobrar confiables**: pagos, anticipos y estados de cuenta por cliente, con antigüedad de saldos y alertas de vencimiento.
+- **Facturación conectada al SAT**: el Centro SAT descarga y valida CFDI con la e.firma, los importa por lote, los concilia contra las ventas y cuadra los totales contra el SAT.
+- **Información a la mano**: panel de inicio, análisis de ventas, acumulado de gastos, proyecciones, resúmenes ejecutivos por correo y un asistente con IA que responde preguntas sobre los datos sin poder modificarlos.
+- **Seguridad y trazabilidad**: 2FA obligatorio, captcha, bloqueo por fuerza bruta, roles con permisos, y bitácora de toda la actividad (incluido el asistente).
+
+### Lo que falta por hacer
+
+- **Infraestructura de producción**: confirmar que nginx no expone `media/` y que los archivos en R2 son privados; que el bloqueo por fuerza bruta registra la IP real detrás del proxy; correr `pip-audit` y `npm audit`.
+- **Pruebas**: convertir a pytest los tres scripts de prueba independientes y complementar la auditoría con pruebas dinámicas (DAST / pentest) antes de releases mayores.
+- **Dependencias**: unificar `pyproject.toml` y `requirements.txt` (las dependencias de IA solo están activas en este último).
+- **Documentación**: depurar y consolidar la carpeta `Docs/` (más de 40 documentos, algunos de iteraciones ya cerradas).
+- **Uso en campo**: validar la interfaz en tablets bajo luz solar (contraste y tamaños de texto).
 
 ---
 
 ## Tabla de Contenidos
 
+- [El problema que resolvemos](#el-problema-que-resolvemos)
 - [Descripción General](#descripción-general)
-- [Stack Tecnológico](#stack-tecnológico)
-- [Arquitectura](#arquitectura)
+- [Navegación del Admin](#navegación-del-admin)
 - [Requisitos](#requisitos)
-- [Instalación Local](#instalación-local)
+- [Inicio Rápido (macOS / Linux)](#inicio-rápido-macos--linux)
+- [Instalación Manual](#instalación-manual)
 - [Configuración](#configuración)
 - [Entorno con Docker](#entorno-con-docker)
+- [Servidor MCP de Reportes](#servidor-mcp-de-reportes)
 - [Comandos de Desarrollo](#comandos-de-desarrollo)
 - [Testing](#testing)
-- [Módulos del Sistema](#módulos-del-sistema)
 - [Seguridad](#seguridad)
 - [Mantenimiento](#mantenimiento)
 - [Documentación Adicional](#documentación-adicional)
@@ -37,147 +58,97 @@
 
 ## Descripción General
 
-Sistema ERP completo para **Agrícola de la Costa San Luis S.P.R. de R.L.** (Sinaloa, México). Gestiona operaciones financieras, ventas nacionales/exportación, gastos, compras, cuentas por cobrar, capital e inversiones, con soporte multiidioma (es-MX / en) y auditoría completa de actividad.
+Sistema ERP para **Agrícola de la Costa San Luis S.P.R. de R.L. de C.V.** (Sinaloa, México). Gestiona gastos, compras de fruta, ventas nacionales y de exportación, cuentas por cobrar, facturación electrónica (CFDI), tesorería, capital e inversiones, con interfaz en español (es-MX) e inglés y auditoría completa de actividad.
 
 ### Capacidades clave
 
-- **Panel administrativo con Jazzmin**: Tema personalizado con dashboard integrado, menús configurables y soporte UI builder.
-- **Autenticación reforzada**: 2FA obligatorio (TOTP) para acceso al admin + protección contra fuerza bruta (`django-axes`).
-- **Procesamiento con IA**: Reconocimiento automático de facturas CFDI y estados de cuenta vía Google Gemini + LangChain.
-- **Cuentas por cobrar**: Aging automático, estados de cuenta, alertas de vencimiento, cálculo de intereses moratorios.
-- **Reportes ejecutivos**: Generación con IA y envío por correo de resúmenes financieros.
-- **Multi-moneda**: `django-money` con MXN por defecto, conversión automática vía OpenExchangeRates.
-- **Caché distribuido**: Redis con 3 DBs lógicas (default, sesiones, estáticos), fallback a LocMemCache.
+- **Gastos y compras**: registro de gastos y compras de fruta, captura de facturas con IA y lectura de comprobantes por OCR (worker en segundo plano).
+- **Ventas y cobranza**: clientes, pagos recibidos, anticipos, estados de cuenta, antigüedad de saldos y alertas de vencimiento.
+- **Facturación SAT**: *Centro SAT* para solicitar, descargar y validar CFDI con la e.firma; importación masiva de XML por lote; conciliación de CFDI contra ventas y cuadre contra el SAT; obligaciones fiscales.
+- **Asistente de datos con IA**: chat que responde preguntas sobre la operación consultando la base mediante el servidor MCP de solo lectura (incluye herramientas de CFDI del SAT y dictado por voz).
+- **Informes**: análisis de ventas, acumulado de gastos, proyecciones y resúmenes ejecutivos generados con IA y enviados por correo.
+- **Panel de inicio**: indicadores con carga diferida y modo claro/oscuro según el sistema.
+- **Guías interactivas**: recorridos en las páginas de balances, asistente y Centro SAT (se abren una vez por usuario, o con `?guia=1` o el botón de ayuda).
+- **Multimoneda**: MXN por defecto, con conversión de divisas.
 
 ---
 
-## Stack Tecnológico
+## Navegación del Admin
 
-| Capa | Tecnología |
-|------|-----------|
-| Framework | Django 5.1 |
-| Lenguaje | Python 3.12+ |
-| Base de datos | MySQL 8.0 (utf8mb4) |
-| Caché | Redis 7.2 (3 DBs lógicos) |
-| Admin UI | Django Jazzmin |
-| Auth | django-two-factor-auth + django-otp + django-axes |
-| Money | django-money + openpyxl |
-| IA | LangChain + Google Gemini + PyPDF |
-| Static | WhiteNoise + TailwindCSS + Flowbite |
-| i18n | django-i18n (es-MX default) |
-| Contenedores | Docker + docker-compose |
-
----
-
-## Arquitectura
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                        Cliente                               │
-│              (Navegador / Nginx en prod)                     │
-└──────────────────────┬──────────────────────────────────────┘
-                       │
-┌──────────────────────▼──────────────────────────────────────┐
-│                    Django App                                │
-│  ┌─────────┐ ┌─────────┐ ┌─────────┐ ┌───────────────────┐ │
-│  │  app/   │ │ auditoria│ │ catalogo│ │     gastos/       │ │
-│  │(core)   │ │(audit)  │ │(master) │ │ (expenses)        │ │
-│  └─────────┘ └─────────┘ └─────────┘ └───────────────────┘ │
-│  ┌─────────┐ ┌─────────────────┐ ┌───────────────────────┐ │
-│  │ ventas/ │ │capital_inversiones│ │      reportes/       │ │
-│  │(sales)  │ │  (investments)  │ │  (AI reports)        │ │
-│  └─────────┘ └─────────────────┘ └───────────────────────┘ │
-└──────────────────────┬──────────────────────────────────────┘
-                       │
-        ┌──────────────┼──────────────┐
-        │              │              │
-┌───────▼──────┐ ┌────▼─────┐ ┌──────▼──────┐
-│   MySQL 8.0  │ │  Redis   │ │  Media/     │
-│  (Principal) │ │  (Cache) │ │  Static     │
-└──────────────┘ └──────────┘ └─────────────┘
-```
-
-### Middleware (orden crítico)
-
-1. `SecurityMiddleware`
-2. `WhiteNoiseMiddleware`
-3. `SessionMiddleware`
-4. `LocaleMiddleware` (i18n)
-5. `CommonMiddleware`
-6. `CsrfViewMiddleware`
-7. `AuthenticationMiddleware`
-8. `OTPMiddleware` (2FA)
-9. `MessageMiddleware`
-10. `XFrameOptionsMiddleware`
-11. `CacheMiddleware`
-12. `DatabaseCacheInvalidationMiddleware`
-13. `AuthAuditMiddleware`
-14. `AdminAuditMiddleware`
-15. `AxesMiddleware` (brute-force, siempre al final)
+- **Barra lateral** — declarada en un solo lugar (`SIDEBAR_SECTIONS` en `app/settings.py`), ordenada por el trabajo diario:
+  Gastos y compras → Ventas y cobros → Facturación → Tesorería → Informes → Catálogos → Administración → Auditoría.
+  Cada enlace se muestra solo si el usuario tiene permiso para ver lo que abre. Las reglas de nombres y cobertura se validan en `app/tests/test_sidebar.py`.
+- **Barra superior** — accesos directos a *Panel de Control*, *Gastos*, *Ventas* y *Clientes*.
+- **Buscador de CFDI** — en la barra superior; busca documentos CFDI por UUID, folio, cliente (nombre o RFC) o sucursal. Atajo: `⌘K` / `Ctrl K`. Solo aparece para usuarios con permiso de ver documentos CFDI.
 
 ---
 
 ## Requisitos
 
-### Base
-
 - Python 3.12+
 - MySQL 8.0+
-- Redis 7.2+ (opcional en dev, usa LocMemCache fallback)
-- Node.js 16+ y npm (solo para assets frontend)
+- Redis (opcional en desarrollo; sin `REDIS_URL` se usa caché en memoria)
+- Node.js y npm (assets frontend y tests de JavaScript)
 
-### Opcionales (IA y email)
+Opcionales:
 
-- Cuenta Google Cloud con API Key de Gemini
-- Servidor SMTP o cuenta Resend para notificaciones
-- App ID de OpenExchangeRates para conversión de divisas
+- API key de Google Gemini (reconocimiento de facturas) y de OpenAI (asistente de datos)
+- Servidor SMTP para el envío de reportes
+- Claves de Cloudflare Turnstile (captcha del login)
+- e.firma del SAT (descarga masiva de CFDI)
 
 ---
 
-## Instalación Local
+## Inicio Rápido (macOS / Linux)
 
-### Opción A: Con Poetry
+`run.sh` prepara y arranca todo: instala dependencias, crea el `venv` y un `.env` de desarrollo si faltan, asegura una base MySQL (Docker, Homebrew o la configurada), migra y levanta el servidor web, el worker de OCR y el servidor MCP.
+
+```bash
+./run.sh              # flujo completo
+./run.sh --yes        # sin preguntas
+./run.sh --no-ocr     # sin worker de OCR
+./run.sh --no-mcp     # sin servidor MCP
+./run.sh --setup-only # prepara pero no arranca
+./run.sh --full       # fuerza la preparación completa
+PORT=8001 ./run.sh    # otro puerto
+```
+
+Si el entorno ya está listo, salta la instalación y solo verifica MySQL, migra y arranca. En Windows usa `runserver.bat`.
+
+---
+
+## Instalación Manual
 
 ```bash
 git clone https://github.com/Bitboy7/django-custom-admin.git
 cd django-custom-admin
 
-# Python deps
-poetry install
-
-# Frontend deps
-npm install
-```
-
-### Opción B: Con pip + venv
-
-```bash
 python -m venv venv
-
-# Windows
-venv\Scripts\activate
-# Linux/Mac
-source venv/bin/activate
+source venv/bin/activate        # Windows: venv\Scripts\activate
 
 pip install -r requirements.txt
 npm install
 ```
 
-> **Nota**: Las dependencias de IA están activas en `requirements.txt` pero comentadas en `pyproject.toml`. Usa `requirements.txt` para instalación completa.
+> Las dependencias de IA están en `requirements.txt` pero comentadas en `pyproject.toml`; usa `requirements.txt` para una instalación completa.
 
 ---
 
 ## Configuración
 
-1. **Variables de entorno**:
+1. **Variables de entorno** (ver `.env-example` para la lista completa):
 
 ```bash
 cp .env-example .env
 ```
 
-Variables mínimas requeridas:
-
 ```env
+# Django
+SECRET_KEY=change-me-in-production
+DEBUG=True
+ALLOWED_HOSTS=localhost,127.0.0.1
+CSRF_TRUSTED_ORIGINS=http://localhost:8000
+
 # Base de datos
 DB_NAME=agricola_costa_db
 DB_USER=agricola_user
@@ -186,24 +157,33 @@ DB_HOST=localhost
 DB_PORT=3306
 DB_ROOT_PASSWORD=root_password
 
-# Django
-SECRET_KEY=change-me-in-production
-DEBUG=True
-ALLOWED_HOSTS=localhost,127.0.0.1
-
 # Redis (opcional en dev)
 # REDIS_URL=redis://localhost:6379/1
 
 # IA (opcional)
-GOOGLE_API_KEY=tu_api_key_gemini
+GOOGLE_API_KEY=...
 GOOGLE_API_MODEL=gemini-2.5-flash
+OPENAI_API_KEY=...
+OPENAI_MODEL=...
 
 # Email (opcional)
 EMAIL_HOST=smtp.gmail.com
 EMAIL_PORT=587
 EMAIL_USE_TLS=True
-EMAIL_HOST_USER=tu-email@gmail.com
-EMAIL_HOST_PASSWORD=tu-app-password
+EMAIL_HOST_USER=...
+EMAIL_HOST_PASSWORD=...
+
+# Captcha del login (opcional)
+TURNSTILE_SITE_KEY=...
+TURNSTILE_SECRET_KEY=...
+
+# Descarga masiva del SAT (opcional)
+SAT_EFIRMA_PASSWORD=...
+
+# Servidor MCP (opcional, ver sección propia)
+MCP_DB_USER=mcp_readonly
+MCP_DB_PASSWORD=...
+MCP_HTTP_TOKEN=...
 ```
 
 2. **Base de datos y datos iniciales**:
@@ -219,25 +199,24 @@ python manage.py collectstatic --noinput --clear
 3. **Acceso**:
 
 - Admin: `http://localhost:8000/es/admin/` (requiere 2FA)
-- Login 2FA: `http://localhost:8000/account/login/`
+- Login: `http://localhost:8000/account/login/`
 
 ---
 
 ## Entorno con Docker
 
-### Desarrollo (MySQL en puerto 3307, Redis en 6379)
+### Desarrollo (MySQL en el puerto 3307, Redis en 6379)
 
 ```bash
-# Iniciar servicios
 make dev-up
-
-# Migraciones, superusuario y shell
 make migrate-dev
 make superuser-dev
 make shell-dev
 ```
 
 ### Producción
+
+Servicios: `web`, `db`, `redis`, `ocr` (worker de comprobantes) y `nginx` (opcional, `make up-with-nginx`).
 
 ```bash
 make up
@@ -246,32 +225,43 @@ make setup-roles
 make collectstatic
 ```
 
-Ver `Makefile` para todos los comandos disponibles (`make help`).
+`make help` lista todos los comandos (logs, backups, restore, status, limpieza).
+
+---
+
+## Servidor MCP de Reportes
+
+Paquete independiente en `mcp_server/` (no importa Django) que da al asistente acceso **de solo lectura** a la base: usuario MySQL `mcp_readonly` con permisos SELECT, lista blanca de tablas y guardia de SQL.
+
+```bash
+pip install -r requirements-mcp.txt
+mysql -u root -p < scripts/create_mcp_readonly_user.sql   # una vez por entorno
+python -m mcp_server --transport stdio                    # clientes locales
+python -m mcp_server --transport http                     # requiere MCP_HTTP_TOKEN
+```
+
+Variables y configuración de clientes en [`mcp_server/README.md`](mcp_server/README.md).
 
 ---
 
 ## Comandos de Desarrollo
 
 ```bash
-# Servidor de desarrollo
 python manage.py runserver
 
-# Windows shortcut
-runserver.bat
-
-# Gestión de roles
+# Roles
 python manage.py setup_roles --create-roles
 python manage.py setup_roles --assign-role <username> Administrador
 python manage.py setup_roles --list-roles
+python manage.py setup_roles --show-user-role <username>
 
-# Optimización
+# Worker de OCR de comprobantes
+python manage.py process_receipt_ocr --loop --sleep 2
+
+# Mantenimiento
 python manage.py optimize_database
 python manage.py setup_media_dirs
-
-# Compilación de traducciones
 python manage.py compilemessages
-
-# Recopilación de estáticos
 python manage.py collectstatic --noinput --clear
 ```
 
@@ -280,59 +270,39 @@ python manage.py collectstatic --noinput --clear
 ## Testing
 
 ```bash
-# Todos los tests
-pytest
+pytest                                       # todos los tests
+pytest app/tests/test_security.py            # seguridad (OWASP)
+pytest app/tests/test_sidebar.py             # reglas de la barra lateral
+pytest app/tests/test_cache_service.py       # caché unitario
+pytest app/tests/test_cache_integration.py   # caché + Redis
+pytest app/tests/test_integration.py         # integración entre apps
 
-# Tests específicos
-pytest app/tests/test_security.py          # OWASP / seguridad
-pytest app/tests/test_cache_service.py     # Cache unitario
-pytest app/tests/test_cache_integration.py # Cache + Redis
-pytest app/tests/test_integration.py       # Cross-app
-pytest app/tests/test_money_widget.py      # Widgets
+pytest gastos/tests.py ventas/tests.py       # por app (requieren DB)
+pytest gastos/tests_integration.py ventas/tests_integration.py capital_inversiones/tests_integration.py
 
-# Tests por app (requieren DB)
-pytest gastos/tests.py ventas/tests.py
+pytest mcp_server/tests -p no:django -q      # servidor MCP
+npx jest                                     # guías interactivas (static/js/__tests__)
 
-# Tests de integración por app
-pytest gastos/tests_integration.py
-pytest ventas/tests_integration.py
-pytest capital_inversiones/tests_integration.py
-
-# Scripts standalone (no pytest)
-python app/tests/test_normalizacion.py
-python app/tests/test_categoria_seleccion.py
-python app/tests/test_ai_system.py
+pytest -m slow                               # solo tests lentos
+pytest -m performance                        # solo tests de rendimiento
 ```
 
-### Marcadores de pytest
-
-- `slow` — tests de larga duración
-- `performance` — stress tests
-
----
-
-## Módulos del Sistema
-
-| Módulo | Ruta | Propósito |
-|--------|------|-----------|
-| **Core** | `app/` | Settings, URLs, WSGI, middleware, servicios compartidos (cache, reportes, Excel), admin site customizado |
-| **Auditoría** | `auditoria/` | LogActividad, UserProfile, SiteConfiguration, middleware de login/logout y admin CRUD |
-| **Catálogo** | `catalogo/` | Productos, productores, países, estados, sucursales |
-| **Gastos** | `gastos/` | Gastos, compras, bancos, cuentas, saldos mensuales, reconocimiento de facturas con IA |
-| **Ventas** | `ventas/` | Ventas nacionales/exportación, clientes, agentes aduanales, anticipos, pagos, cuentas por cobrar, estados de cuenta, reporte de cobranza |
-| **Capital** | `capital_inversiones/` | Capital e inversiones |
-| **Reportes** | `reportes/` | Reportes ejecutivos con IA, configuración de envío por email, historial de reportes |
+Scripts independientes (no son pytest): `app/tests/test_normalizacion.py`, `app/tests/test_categoria_seleccion.py`, `app/tests/test_ai_system.py`.
 
 ---
 
 ## Seguridad
 
-- **2FA obligatorio**: Todos los usuarios del admin deben configurar TOTP antes del primer acceso.
-- **Bloqueo por fuerza bruta**: `django-axes` — 5 intentos fallidos = bloqueo 1 hora (por usuario + IP).
-- **Contraseñas**: Mínimo 12 caracteres, validación NIST SP 800-63B.
-- **Headers de seguridad**: HSTS, XSS Filter, Content-Type nosniff, X-Frame DENY (en producción).
-- **Sesiones**: 8 horas de duración, expiran al cerrar navegador.
-- **Auditoría**: Cada login/logout y CRUD en admin se registra en `LogActividad` con IP, navegador y campos modificados.
+- **2FA obligatorio**: todos los usuarios del admin configuran TOTP antes del primer acceso.
+- **Captcha** de Cloudflare Turnstile en el login.
+- **Bloqueo por fuerza bruta**: 5 intentos fallidos bloquean 1 hora (por usuario + IP).
+- **Contraseñas**: mínimo 12 caracteres (NIST SP 800-63B).
+- **Cabeceras de seguridad** en producción: HSTS, nosniff, X-Frame DENY.
+- **Sesiones** de 8 horas que expiran al cerrar el navegador.
+- **Auditoría**: logins, logouts y cambios en el admin se registran con IP, navegador y campos modificados; también las conversaciones y llamadas a herramientas del asistente.
+- **Cargas ZIP** con límites de tamaño y número de archivos.
+
+Última revisión: ver [`Docs/SECURITY_AUDIT_REPORT.md`](Docs/SECURITY_AUDIT_REPORT.md).
 
 ---
 
@@ -341,33 +311,23 @@ python app/tests/test_ai_system.py
 ### Backup
 
 ```bash
-# JSON dump
-python manage.py dumpdata > backup_$(date +%Y%m%d).json
-
-# SQL dump (Docker)
-docker-compose exec db mysqldump -u root -p$DB_ROOT_PASSWORD $DB_NAME > backup_$(date +%Y%m%d).sql
+python manage.py dumpdata > backup_$(date +%Y%m%d).json   # JSON
+make backup                                                # SQL (Docker)
 ```
 
 ### Logs
 
 ```bash
-# Local
-tail -f logs/app.log
-
-# Docker
-make logs
+tail -f logs/app.log            # local
+tail -f logs/ocr_worker.log     # worker OCR (run.sh)
+make logs                       # Docker
 ```
 
 ### Actualización de dependencias
 
 ```bash
-# Python
 pip install -r requirements.txt --upgrade
-
-# Frontend
 npm update
-
-# Migraciones y estáticos
 python manage.py migrate
 python manage.py collectstatic --noinput
 ```
@@ -379,13 +339,16 @@ python manage.py collectstatic --noinput
 | Documento | Contenido |
 |-----------|-----------|
 | [`AGENTS.md`](AGENTS.md) | Guía rápida para desarrolladores y sesiones de IA |
+| [`mcp_server/README.md`](mcp_server/README.md) | Servidor MCP de reportes |
 | [`Docs/ROLES_GUIDE.md`](Docs/ROLES_GUIDE.md) | Matriz de permisos por rol |
-| [`Docs/AI_INVOICE_MODULE.md`](Docs/AI_INVOICE_MODULE.md) | Arquitectura del módulo de IA para facturas |
-| [`Docs/DEPLOYMENT_GUIDE.md`](Docs/DEPLOYMENT_GUIDE.md) | Guía de despliegue en producción |
-| [`Docs/SECURITY_AUDIT_REPORT.md`](Docs/SECURITY_AUDIT_REPORT.md) | Reporte de auditoría de seguridad |
-| [`Docs/BACKEND_SERVICES_ARCHITECTURE.md`](Docs/BACKEND_SERVICES_ARCHITECTURE.md) | Documentación de la capa de servicios |
+| [`Docs/AI_INVOICE_MODULE.md`](Docs/AI_INVOICE_MODULE.md) | Reconocimiento de facturas con IA |
+| [`Docs/REPORTES_VENTAS_Y_CONCILIACION.md`](Docs/REPORTES_VENTAS_Y_CONCILIACION.md) | Reportes de ventas y conciliación de CFDI |
+| [`Docs/CUENTAS_POR_COBRAR_USER_MANUAL.md`](Docs/CUENTAS_POR_COBRAR_USER_MANUAL.md) | Manual de cuentas por cobrar |
+| [`Docs/DEPLOYMENT_GUIDE.md`](Docs/DEPLOYMENT_GUIDE.md) | Despliegue en producción |
+| [`Docs/SECURITY_AUDIT_REPORT.md`](Docs/SECURITY_AUDIT_REPORT.md) | Auditoría de seguridad |
+| [`Docs/BACKEND_SERVICES_ARCHITECTURE.md`](Docs/BACKEND_SERVICES_ARCHITECTURE.md) | Capa de servicios |
 
-> La carpeta `Docs/` contiene más de 30 documentos técnicos organizados por módulo.
+> La carpeta `Docs/` contiene más de 40 documentos técnicos.
 
 ---
 
@@ -397,10 +360,4 @@ python manage.py collectstatic --noinput
 
 ## Licencia
 
-Este proyecto es propiedad de **Agrícola de la Costa San Luis S.P.R. de R.L.**
-
----
-
-<p align="center">
-  <sub>Construido con Django 5.1 · Python 3.12 · MySQL 8.0 · Redis · Docker</sub>
-</p>
+Este proyecto es propiedad de **Agrícola de la Costa San Luis S.P.R. de R.L. de C.V.**
