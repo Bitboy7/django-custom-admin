@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.admin import GroupAdmin as BaseGroupAdmin
 from django.contrib.auth.models import User, Group
-from auditoria.models import UserProfile
+from auditoria.models import UserProfile, SiteConfiguration
 from django.contrib.admin import SimpleListFilter
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe

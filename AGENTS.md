@@ -122,6 +122,7 @@ python app/tests/test_ai_system.py
 - **Admin theme**: Uses **Jazzmin** (configured in settings.py, ~300 lines). NOT Django Unfold (README is misleading).
 - **Admin sidebar**: declared in one list, `SIDEBAR_SECTIONS` in `app/settings.py` (section, icon, links with their own view permission). All apps are in `hide_apps`; a new admin page or model needs a link there. Rules (tested in `app/tests/test_sidebar.py`): section names ≤ 16 chars and never equal to an installed app label in lowercase (Jazzmin would attach the links to that hidden app), links ≤ 21 chars and never named like their section, every registered model reachable. Section icons are applied by `base_site.html` (Jazzmin skips them for non-app groups).
 - **State colors in admin tables**: never inline `style="color:…"` in a `list_display` method; use `app/admin_estado.py` (`texto`, `insignia`, `punto`, `dinero`) with the five tones `ok / aviso / info / riesgo / neutro`. Colors are `--estado-*` tokens in `static/css/tokens.css` (AA in light and dark), classes in `static/css/tables.css`. Guarded by `AdminSinColoresEnLineaTest` in `ventas/tests.py`.
+- **Site settings / logo**: `SiteConfiguration` page uses its own template (`templates/admin/auditoria/siteconfiguration/`, `static/css/site-config.css`, `static/js/site-config.js`). The sidebar shows only the logo (no brand text) in a round plate; on save, `auditoria/logo_service.py` (Pillow) removes a flat background (optional, `logo_quitar_fondo`), trims and centers it into `company_logo_redondo`, which `company_logo_url` prefers. Tests: `app/tests/test_site_config.py`.
 - **2FA**: `django-two-factor-auth` + `django-otp`. All admin access requires TOTP setup. Login at `/account/login/`, redirected to `two_factor:login`.
 - **Brute-force protection**: `django-axes` — 5 attempts, 1h cooldown, locked per username+IP.
 - **Redis cache**: 3 logical DBs (default `/1`, sessions `/2`, static `/3`). Falls back to `LocMemCache` if `REDIS_URL` unset.
@@ -170,7 +171,7 @@ python app/tests/test_ai_system.py
 
 - Last review: 2026-12-11 (see `Docs/SECURITY_AUDIT_REPORT.md`, last section). No critical/high findings open.
 - ZIP uploads (`ventas/admin.py::_extraer_archivos`, `sat_descarga_service.extraer_xml`) must keep size/count limits (ZIP bombs). The `importar_cfdi_lote` CLI does not; use only trusted files.
-- `SiteConfiguration.custom_topbar_css` is rendered with `|safe` via `custom_topbar_css_safe` (neutralizes `<`); never render the raw field.
+- Login background (`SiteConfiguration.login_background_image` / `login_background_url`, https only) is rendered only through `login_background_css_url`, which percent-encodes characters that could break `url('…')`; never put the raw field in CSS.
 - Assistant API errors expose `detalle` (technical cause) only to superusers (`_detalle_para`).
 - Any `|safe` inside `<script>` must go through `app.views._json_for_script`.
 - Pending infra checks: `pip-audit`/`npm audit`, axes real-IP behind proxy, `media/` not exposed by nginx.

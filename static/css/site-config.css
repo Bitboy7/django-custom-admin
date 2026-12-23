@@ -1,0 +1,304 @@
+/*
+ * Ajustes del sitio (SiteConfiguration) — admin
+ * Secciones planas sobre la tarjeta del formulario, vista previa a la derecha.
+ * Solo tokens de tokens.css: funciona en claro y oscuro.
+ */
+
+.ajs {
+  --ajs-focus: var(--blue-slate, #586f7c);
+  --ajs-ease: cubic-bezier(0.25, 1, 0.5, 1);
+  background: var(--surface-card);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+}
+html[data-theme="dark"] .ajs { --ajs-focus: var(--light-blue, #b8dbd9); }
+
+.ajs [hidden] { display: none !important; }
+
+.ajs-visually-hidden {
+  position: absolute !important;
+  width: 1px; height: 1px;
+  margin: -1px; padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ── Secciones ─────────────────────────────────────────────────── */
+.ajs-sec {
+  padding: var(--space-6);
+}
+.ajs-sec + .ajs-sec { border-top: 1px solid var(--border-default); }
+
+.ajs-sec-head { margin-bottom: var(--space-5); max-width: 68ch; }
+.ajs-sec-head h2 {
+  margin: 0 0 var(--space-1);
+  font-family: var(--font-display);
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+.ajs-sec-head p {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.ajs-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: var(--space-6);
+  align-items: start;
+}
+.ajs-stack { display: grid; gap: var(--space-4); min-width: 0; }
+.ajs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-4) var(--space-5);
+}
+@media (max-width: 991.98px) {
+  .ajs-split { grid-template-columns: 1fr; }
+  .ajs-sec { padding: var(--space-5) var(--space-4); }
+}
+
+/* ── Campos ────────────────────────────────────────────────────── */
+.ajs-field { display: grid; gap: var(--space-2); min-width: 0; }
+.ajs-field > label,
+.ajs-label {
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.ajs-field > small,
+.ajs-switch-text small {
+  font-size: var(--font-size-xs);
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+.ajs-field input[type="text"],
+.ajs-field input[type="url"] {
+  width: 100%;
+  height: 40px;
+  padding: 0 var(--space-3);
+  font: inherit;
+  font-size: var(--font-size-base);
+  color: var(--text-primary);
+  background: var(--surface-card);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  transition: border-color 200ms var(--ajs-ease), box-shadow 200ms var(--ajs-ease);
+}
+.ajs-field input[type="text"]:focus-visible,
+.ajs-field input[type="url"]:focus-visible {
+  outline: none;
+  border-color: var(--ajs-focus);
+  box-shadow: 0 0 0 3px var(--action-primary-ring);
+}
+.ajs-error {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--estado-riesgo, #9a3f3b);
+}
+.ajs-field:has(.ajs-error) input[type="url"],
+.ajs-field:has(.ajs-error) input[type="text"],
+.ajs-field:has(.ajs-error) .ajs-drop { border-color: var(--estado-riesgo, #b85450); }
+
+/* ── Zona para soltar archivos ────────────────────────────────── */
+.ajs-drop {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 72px;
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  font-weight: 400;
+  color: var(--text-secondary);
+  background: var(--surface-bg);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: border-color 200ms var(--ajs-ease), background-color 200ms var(--ajs-ease);
+}
+.ajs-drop:hover,
+.ajs-drop.is-over {
+  border-color: var(--ajs-focus);
+  background: var(--surface-hover);
+}
+.ajs-drop:has(input:focus-visible) {
+  border-style: solid;
+  border-color: var(--ajs-focus);
+  box-shadow: 0 0 0 3px var(--action-primary-ring);
+}
+.ajs-drop-icon {
+  flex: none;
+  width: 22px; height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: var(--text-muted);
+}
+.ajs-drop-text { display: grid; gap: 2px; font-size: var(--font-size-sm); line-height: 1.35; }
+.ajs-drop-text strong { color: var(--text-primary); font-weight: 600; }
+.ajs-drop-text small { font-size: var(--font-size-xs); color: var(--text-muted); }
+.ajs-drop-file {
+  margin-left: auto;
+  max-width: 45%;
+  padding: 2px var(--space-2);
+  overflow: hidden;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-secondary);
+  background: var(--surface-card);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-full);
+}
+
+.ajs-current {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+}
+.ajs-current-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ajs-current-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.ajs-current-clear input { accent-color: var(--action-primary); margin: 0; }
+
+/* ── Interruptores ─────────────────────────────────────────────── */
+.ajs-switch {
+  position: relative;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+  margin: 0;
+  font-weight: 400;
+  cursor: pointer;
+}
+.ajs-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 40px; height: 24px;
+  margin: 0;
+}
+.ajs-switch-track {
+  position: relative;
+  width: 40px; height: 24px;
+  margin-top: 1px;
+  background: var(--border-strong);
+  border-radius: var(--radius-full);
+  transition: background-color 200ms var(--ajs-ease);
+}
+.ajs-switch-track::after {
+  content: "";
+  position: absolute;
+  top: 3px; left: 3px;
+  width: 18px; height: 18px;
+  background: #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: transform 200ms var(--ajs-ease);
+}
+.ajs-switch input:checked + .ajs-switch-track { background: var(--action-primary); }
+html[data-theme="dark"] .ajs-switch input:checked + .ajs-switch-track { background: var(--blue-slate, #586f7c); }
+.ajs-switch input:checked + .ajs-switch-track::after { transform: translateX(16px); }
+.ajs-switch input:focus-visible + .ajs-switch-track {
+  box-shadow: 0 0 0 3px var(--action-primary-ring), 0 0 0 1px var(--ajs-focus);
+}
+.ajs-switch-text { display: grid; gap: 2px; }
+.ajs-switch-text strong { font-size: var(--font-size-sm); font-weight: 600; color: var(--text-primary); }
+
+/* ── Vistas previas ────────────────────────────────────────────── */
+.ajs-preview { margin: 0; display: grid; gap: var(--space-2); }
+.ajs-preview figcaption {
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* Barra lateral en miniatura: misma placa redonda que layout.css */
+.ajs-mini-sidebar {
+  display: grid;
+  gap: 10px;
+  padding: 0 0 var(--space-4);
+  background: var(--sidebar-bg, #1f2f38);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.ajs-mini-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 72px;
+  background: var(--sidebar-brand-bg, #1f2f38);
+  border-bottom: 1px solid var(--sidebar-border, rgba(255, 255, 255, 0.08));
+}
+.ajs-plate {
+  display: grid;
+  place-items: center;
+  width: 52px; height: 52px;
+  background: #ffffff;
+  border-radius: 50%;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.ajs-plate img { width: 100%; height: 100%; object-fit: contain; }
+.ajs-mini-item {
+  height: 8px;
+  margin: 0 var(--space-4);
+  width: 70%;
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: var(--radius-full);
+}
+.ajs-mini-item--on { width: 82%; background: rgba(184, 219, 217, 0.45); }
+.ajs-mini-item--short { width: 48%; }
+
+/* Inicio de sesión en miniatura: mismo velo que login.css */
+.ajs-mini-login {
+  --ajs-veil: linear-gradient(180deg, rgba(20, 33, 40, 0.38) 0%, rgba(20, 33, 40, 0.62) 100%);
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 10;
+  background-color: #2c3d44;
+  background-image: var(--ajs-veil), var(--ajs-login-bg, url("../img/auth/campo-1920.jpg"));
+  background-size: cover;
+  background-position: center;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.ajs-mini-card {
+  display: grid;
+  gap: 6px;
+  width: 42%;
+  padding: 10px;
+  background: rgba(255, 255, 255, 0.94);
+  border-radius: 6px;
+}
+.ajs-mini-line { height: 5px; background: #d8dce6; border-radius: var(--radius-full); }
+.ajs-mini-line--title { width: 60%; height: 6px; background: #586f7c; }
+.ajs-mini-btn { height: 9px; margin-top: 2px; background: #2f4550; border-radius: 3px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ajs *, .ajs *::after { transition: none !important; }
+}
