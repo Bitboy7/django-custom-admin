@@ -22,7 +22,10 @@
   <link rel="stylesheet" href="{% static 'css/tokens.css' %}">
   <link rel="stylesheet" href="{% static 'css/login.css' %}">
 </head>
-<body class="auth-page">
+{# Fondo del login configurable desde el admin (imagen subida o URL https). #}
+{% with fondo=site_config_global.login_background_css_url %}
+<body class="auth-page{% if fondo %} auth-page--fondo-propio{% endif %}"{% if fondo %} style="--auth-bg-propio: url('{{ fondo }}')"{% endif %}>
+{% endwith %}
   <main class="auth-main">
     <section class="auth-card" aria-labelledby="auth-title">
       <img class="auth-logo" src="{% static 'img/logo.png' %}"

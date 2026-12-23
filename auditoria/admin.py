@@ -5,6 +5,7 @@ from django.shortcuts import redirect
 from django.urls import reverse
 from django.contrib.admin.models import LogEntry, ADDITION, CHANGE, DELETION
 from django.utils.html import format_html
+from app.media_utils import safe_file_url
 from .models import LogActividad, SiteConfiguration
 from . import admin_asistente  # noqa: F401  (registra el asistente MCP)
 
@@ -127,34 +128,60 @@ class SiteConfigurationAdmin(ModelAdmin):
     """Admin singleton para la configuración global del sitio.
     Solo hay un registro; el listado redirige directamente al formulario.
     Acceso exclusivo para superusuarios.
+
+    Aquí se administra también la imagen de fondo del login (subida a
+    Cloudflare R2 en producción, o URL https de una imagen en línea).
     """
 
+    change_form_template = 'admin/auditoria/siteconfiguration/change_form.html'
+
     fieldsets = (
-        ('Logo e identidad', {
-            'fields': ('company_logo',),
-            'description': 'Imagen que aparece en la barra lateral y en la pantalla de login. '
-                           'Usa PNG o SVG con fondo transparente (≥ 200 × 60 px recomendado).',
+        ('Logo', {
+            'fields': ('company_logo', 'logo_quitar_fondo'),
+        }),
+        ('Fondo del login', {
+            'fields': ('login_background_image', 'login_background_url'),
         }),
         ('Textos del sitio', {
             'fields': ('site_title', 'site_header', 'site_brand'),
-            'description': 'Personaliza los textos que identifican tu empresa en el sistema.',
         }),
         ('Barra lateral', {
             'fields': ('navigation_expanded', 'show_ui_builder'),
-        }),
-        ('Estilos personalizados', {
-            'fields': ('custom_topbar_css',),
-            'description': 'CSS personalizado para la barra de navegación superior. '
-                           'Ejemplo: .main-header { background-color: #ff0000; }',
         }),
     )
 
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)
+        if {'company_logo', 'logo_quitar_fondo'} & set(form.changed_data):
+            procesado = obj.regenerar_logo_redondo()
+            obj.save(update_fields=['company_logo_redondo'])
+            if not procesado:
+                messages.warning(
+                    request,
+                    'No se pudo preparar el logo para la placa redonda; se muestra el original.',
+                )
         # Aplicar el cambio en caliente sin reiniciar el servidor
         from django.conf import settings as django_settings
         jazzmin = getattr(django_settings, 'JAZZMIN_SETTINGS', {})
         jazzmin['show_ui_builder'] = obj.show_ui_builder
+
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        # URL simple (sin el «Actualmente / Cambiar» del admin): la vista previa ya la muestra.
+        if db_field.name == 'login_background_url':
+            from django import forms
+            kwargs['widget'] = forms.URLInput(attrs={
+                'placeholder': 'https://…/fondo.jpg', 'inputmode': 'url', 'autocomplete': 'off',
+            })
+        return super().formfield_for_dbfield(db_field, request, **kwargs)
+
+    def render_change_form(self, request, context, add=False, change=False, form_url='', obj=None):
+        context.update({
+            'title': 'Ajustes del sitio',
+            'logo_preview_url': obj.company_logo_url if obj else '',
+            'login_preview_url': obj.login_background_css_url if obj else '',
+            'login_imagen_url': safe_file_url(obj.login_background_image) if obj else '',
+        })
+        return super().render_change_form(request, context, add, change, form_url, obj)
 
     def has_add_permission(self, request):
         return False  # Singleton: no se puede agregar otro.
@@ -176,7 +203,7 @@ class SiteConfigurationAdmin(ModelAdmin):
         )
 
     def response_change(self, request, obj):
-        messages.success(request, 'Configuración del sitio actualizada correctamente.')
+        messages.success(request, 'Ajustes del sitio guardados.')
         return redirect(
             reverse('admin:auditoria_siteconfiguration_change', args=[obj.pk])
         )

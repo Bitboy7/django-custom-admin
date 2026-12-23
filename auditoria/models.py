@@ -1,4 +1,5 @@
 import uuid
+from urllib.parse import quote
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -157,15 +158,43 @@ class SiteConfiguration(models.Model):
     site_brand = models.CharField(
         max_length=60,
         default='Agricola de la Costa',
-        verbose_name=_('Nombre en barra lateral'),
-        help_text=_('Nombre corto que aparece junto al logo en la barra lateral.'),
+        verbose_name=_('Nombre corto'),
+        help_text=_('Texto alternativo del logo y respaldo cuando no hay título.'),
     )
     company_logo = models.ImageField(
         upload_to='site/',
         null=True,
         blank=True,
         verbose_name=_('Logo de la empresa'),
-        help_text=_('PNG o SVG con fondo transparente. Recomendado ≥ 200 × 60 px.'),
+        help_text=_('PNG, JPG o WebP. Se recorta y se centra en una placa redonda. '
+                    'Recomendado ≥ 256 px por lado.'),
+    )
+    logo_quitar_fondo = models.BooleanField(
+        default=True,
+        verbose_name=_('Quitar el fondo del logo'),
+        help_text=_('Vuelve transparente el fondo liso que rodea el logo (por ejemplo, blanco).'),
+    )
+    company_logo_redondo = models.ImageField(
+        upload_to='site/',
+        null=True,
+        blank=True,
+        editable=False,
+        verbose_name=_('Logo para la placa redonda'),
+        help_text=_('Generado al guardar a partir del logo de la empresa.'),
+    )
+    login_background_image = models.ImageField(
+        upload_to='site/',
+        null=True,
+        blank=True,
+        verbose_name=_('Imagen de fondo del login'),
+        help_text=_('Imagen de fondo de la pantalla de inicio de sesión. '
+                    'Se sube a Cloudflare R2 en producción. Recomendado ≥ 1920 × 1080 px.'),
+    )
+    login_background_url = models.URLField(
+        blank=True,
+        verbose_name=_('URL de la imagen de fondo del login'),
+        help_text=_('Alternativa a la subida: pega aquí la URL de una imagen en línea. '
+                    'Se usa solo si no hay imagen subida.'),
     )
     navigation_expanded = models.BooleanField(
         default=False,
@@ -180,21 +209,37 @@ class SiteConfiguration(models.Model):
             'Recomendado solo para administradores durante configuración inicial.'
         ),
     )
-    custom_topbar_css = models.TextField(
-        blank=True,
-        verbose_name=_('CSS personalizado para la barra superior'),
-        help_text=_('CSS personalizado que se aplicará a la barra de navegación superior del admin.'),
-    )
+
+    LOGIN_BACKGROUND_MAX_BYTES = 5 * 1024 * 1024  # 5 MB
 
     def clean(self):
         super().clean()
-        if '<' in (self.custom_topbar_css or ''):
-            raise ValidationError({'custom_topbar_css': _('El CSS no puede contener el carácter "<".')})
+        errores = {}
+        url = (self.login_background_url or '').strip()
+        if url and not url.lower().startswith('https://'):
+            errores['login_background_url'] = _('La URL debe empezar con https://.')
+        imagen = self.login_background_image
+        # Solo se valida el tamaño de un archivo recién subido (evita leer R2).
+        if imagen and not getattr(imagen, '_committed', True):
+            if imagen.size > self.LOGIN_BACKGROUND_MAX_BYTES:
+                errores['login_background_image'] = _('La imagen no puede pesar más de 5 MB.')
+        if errores:
+            raise ValidationError(errores)
 
     @property
-    def custom_topbar_css_safe(self):
-        """CSS apto para incrustarse en <style>: neutraliza ``<`` (evita cerrar la etiqueta)."""
-        return (self.custom_topbar_css or '').replace('<', '\\3c ')
+    def login_background_css_url(self):
+        """URL del fondo del login apta para ``url('…')`` en CSS.
+
+        Prioridad: imagen subida y luego URL en línea. Se codifican los
+        caracteres que podrían cerrar ``url('…')`` o la declaración
+        (comillas, paréntesis, barra invertida, ``<``, ``>``, espacios).
+        """
+        url = safe_file_url(self.login_background_image)
+        if not url:
+            url = (self.login_background_url or '').strip()
+            if not url.lower().startswith('https://'):
+                return ''
+        return quote(url, safe=":/?#[]@!$&*+,;=%~-._")
 
     class Meta:
         verbose_name = _('Configuración del Sitio')
@@ -217,7 +262,34 @@ class SiteConfiguration(models.Model):
 
     @property
     def company_logo_url(self):
-        return safe_file_url(self.company_logo)
+        """Logo para la barra lateral: la versión redonda si existe."""
+        return safe_file_url(self.company_logo_redondo) or safe_file_url(self.company_logo)
+
+    def regenerar_logo_redondo(self):
+        """Crea (o borra) ``company_logo_redondo`` a partir de ``company_logo``.
+
+        No guarda el modelo; quien llama decide cuándo hacer ``save()``.
+        Devuelve False si el logo no se pudo procesar (se usa el original).
+        """
+        from django.core.files.base import ContentFile
+        from PIL import UnidentifiedImageError
+        from .logo_service import preparar_logo_redondo
+
+        anterior = self.company_logo_redondo.name if self.company_logo_redondo else ''
+        if anterior:
+            self.company_logo_redondo.delete(save=False)
+        if not self.company_logo:
+            return True
+        try:
+            self.company_logo.open('rb')
+            try:
+                contenido = preparar_logo_redondo(self.company_logo, self.logo_quitar_fondo)
+            finally:
+                self.company_logo.close()
+        except (UnidentifiedImageError, OSError, ValueError):
+            return False
+        self.company_logo_redondo.save('logo-redondo.png', ContentFile(contenido), save=False)
+        return True
 
 
 class ConversacionAsistente(models.Model):

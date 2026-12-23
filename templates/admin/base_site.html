@@ -57,11 +57,6 @@
 {% block extrastyle %}
 {{ block.super }}
 <style>
-  /* ── Dynamic topbar CSS (SiteConfiguration) ── */
-  {% if site_config_global and site_config_global.custom_topbar_css %}
-  {{ site_config_global.custom_topbar_css_safe|safe }}
-  {% endif %}
-
   /* ── Critical navbar guard ───────────────────────────────────────
      Produccion sirve /static/ como immutable; esta regla evita que una
      copia cacheada de Jazzmin/AdminLTE deje la barra blanca con texto blanco. */
@@ -120,8 +115,7 @@
     opacity: 1 !important;
   }
   html body aside#jazzy-sidebar .brand-link .brand-text {
-    display: block !important;
-    color: var(--sidebar-brand-text, rgba(255, 255, 255, 0.94)) !important;
+    display: none !important; /* solo el logo: el nombre ya va junto al usuario */
   }
   html[data-theme="dark"] body {
     background-color: var(--surface-bg, #1a1f24) !important;

@@ -56,6 +56,11 @@ html[data-theme="dark"] .auth-page {
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
+/* Fondo elegido en Configuración del Sitio: se mantiene el velo para el contraste. */
+.auth-page.auth-page--fondo-propio {
+  background-image: var(--auth-veil), var(--auth-bg-propio);
+  background-position: center;
+}
 .auth-page ::selection { background: var(--light-blue); color: var(--charcoal-blue-dark); }
 
 /* ── Columna ───────────────────────────────────────────────────── */

@@ -1,0 +1,144 @@
+{% extends "admin/change_form.html" %}
+{% load static %}
+
+{% block extrastyle %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'css/site-config.css' %}">
+{% endblock %}
+
+{% block extrahead %}
+{{ block.super }}
+<script src="{% static 'js/site-config.js' %}" defer></script>
+{% endblock %}
+
+{% block breadcrumbs %}
+<ol class="breadcrumb">
+  <li class="breadcrumb-item"><a href="{% url 'admin:index' %}">Inicio</a></li>
+  <li class="breadcrumb-item active">Ajustes del sitio</li>
+</ol>
+{% endblock %}
+
+{% block content_title %}Ajustes del sitio{% endblock %}
+
+{% block field_sets %}
+{% with f=adminform.form inst=adminform.form.instance %}
+<div class="col-12 col-lg-9">
+  <div class="ajs" data-default-login="{% static 'img/auth/campo-1920.jpg' %}">
+
+    {# ── Logo ─────────────────────────────────────────────────────── #}
+    <section class="ajs-sec" aria-labelledby="ajs-logo-t">
+      <header class="ajs-sec-head">
+        <h2 id="ajs-logo-t">Logo</h2>
+        <p>Aparece solo, en una placa redonda, arriba de la barra lateral. Al guardar se recorta el
+           margen vacío y se centra para que quepa en el círculo.</p>
+      </header>
+      <div class="ajs-split">
+        <div class="ajs-stack">
+          {% include "admin/auditoria/siteconfiguration/_archivo.html" with field=f.company_logo actual=inst.company_logo texto="Elegir logo" formatos="PNG, JPG o WebP · ≥ 256 px por lado" preview="logo" %}
+
+          <label class="ajs-switch" for="{{ f.logo_quitar_fondo.id_for_label }}">
+            {{ f.logo_quitar_fondo }}
+            <span class="ajs-switch-track" aria-hidden="true"></span>
+            <span class="ajs-switch-text">
+              <strong>{{ f.logo_quitar_fondo.label }}</strong>
+              <small>{{ f.logo_quitar_fondo.help_text }}</small>
+            </span>
+          </label>
+        </div>
+
+        <figure class="ajs-preview">
+          <div class="ajs-mini-sidebar" aria-hidden="true">
+            <div class="ajs-mini-brand">
+              <span class="ajs-plate">
+                <img data-preview-img="logo"
+                     src="{{ logo_preview_url|default:'' }}{% if not logo_preview_url %}{% static 'img/logo-sm.png' %}{% endif %}"
+                     alt="">
+              </span>
+            </div>
+            <span class="ajs-mini-item ajs-mini-item--on"></span>
+            <span class="ajs-mini-item"></span>
+            <span class="ajs-mini-item"></span>
+            <span class="ajs-mini-item ajs-mini-item--short"></span>
+          </div>
+          <figcaption>Vista previa de la barra lateral</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    {# ── Fondo del login ──────────────────────────────────────────── #}
+    <section class="ajs-sec" aria-labelledby="ajs-login-t">
+      <header class="ajs-sec-head">
+        <h2 id="ajs-login-t">Fondo del inicio de sesión</h2>
+        <p>Sube una foto o pega el enlace https de una imagen. Si hay foto subida, se usa esa.
+           Sin ninguna de las dos se muestra el campo de siempre.</p>
+      </header>
+      <div class="ajs-split">
+        <div class="ajs-stack">
+          {% include "admin/auditoria/siteconfiguration/_archivo.html" with field=f.login_background_image actual=inst.login_background_image texto="Elegir foto" formatos="JPG, PNG o WebP · 1920 × 1080 px · máx. 5 MB" preview="login" %}
+
+          <div class="ajs-field">
+            <label for="{{ f.login_background_url.id_for_label }}">O enlace a una imagen en línea</label>
+            {{ f.login_background_url }}
+            {% for e in f.login_background_url.errors %}<p class="ajs-error">{{ e }}</p>{% endfor %}
+            <small>Debe ser la imagen misma (termina en .jpg, .png o .webp), no la página donde aparece.</small>
+          </div>
+        </div>
+
+        <figure class="ajs-preview">
+          <div class="ajs-mini-login" data-preview-bg="login"
+               data-imagen="{{ login_imagen_url }}"
+               {% if login_preview_url %}style="--ajs-login-bg: url('{{ login_preview_url }}')"{% endif %}
+               aria-hidden="true">
+            <span class="ajs-mini-card">
+              <span class="ajs-mini-line ajs-mini-line--title"></span>
+              <span class="ajs-mini-line"></span>
+              <span class="ajs-mini-line"></span>
+              <span class="ajs-mini-btn"></span>
+            </span>
+          </div>
+          <figcaption>Vista previa del inicio de sesión</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    {# ── Textos ───────────────────────────────────────────────────── #}
+    <section class="ajs-sec" aria-labelledby="ajs-textos-t">
+      <header class="ajs-sec-head">
+        <h2 id="ajs-textos-t">Textos</h2>
+        <p>Nombre de la empresa en la pestaña del navegador y en el inicio de sesión.</p>
+      </header>
+      <div class="ajs-grid">
+        {% for field in f %}{% if field.name == 'site_title' or field.name == 'site_header' or field.name == 'site_brand' %}
+        <div class="ajs-field">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% for e in field.errors %}<p class="ajs-error">{{ e }}</p>{% endfor %}
+          {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
+        </div>
+        {% endif %}{% endfor %}
+      </div>
+    </section>
+
+    {# ── Barra lateral ────────────────────────────────────────────── #}
+    <section class="ajs-sec" aria-labelledby="ajs-barra-t">
+      <header class="ajs-sec-head">
+        <h2 id="ajs-barra-t">Barra lateral</h2>
+      </header>
+      <div class="ajs-stack">
+        {% for field in f %}{% if field.name == 'navigation_expanded' or field.name == 'show_ui_builder' %}
+        <label class="ajs-switch" for="{{ field.id_for_label }}">
+          {{ field }}
+          <span class="ajs-switch-track" aria-hidden="true"></span>
+          <span class="ajs-switch-text">
+            <strong>{{ field.label }}</strong>
+            <small>{{ field.help_text }}</small>
+          </span>
+        </label>
+        {% endif %}{% endfor %}
+      </div>
+    </section>
+
+  </div>
+</div>
+{% endwith %}
+{% endblock %}

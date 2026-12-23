@@ -1,0 +1,33 @@
+{# Campo de archivo de los ajustes: zona para soltar, archivo actual y «Quitar». #}
+{# Se escribe a mano para controlar el diseño; los nombres son los de ClearableFileInput. #}
+<div class="ajs-field">
+  <span class="ajs-label">{{ field.label }}</span>
+  <label class="ajs-drop" for="{{ field.id_for_label }}" data-drop>
+    <input type="file" name="{{ field.html_name }}" id="{{ field.id_for_label }}"
+           accept="image/png,image/jpeg,image/webp" class="ajs-visually-hidden"
+           data-preview-input="{{ preview }}"
+           {% if field.help_text %}aria-describedby="{{ field.id_for_label }}_ayuda"{% endif %}>
+    <svg class="ajs-drop-icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>
+    </svg>
+    <span class="ajs-drop-text">
+      <span><strong>{{ texto }}</strong> o arrástralo aquí</span>
+      <small>{{ formatos }}</small>
+    </span>
+    <span class="ajs-drop-file" data-drop-file hidden></span>
+  </label>
+
+  {% if actual %}
+  <div class="ajs-current">
+    <span class="ajs-current-name" title="{{ actual.name }}">Actual: {{ actual.name|cut:"site/" }}</span>
+    <label class="ajs-current-clear" for="{{ field.html_name }}-clear_id">
+      <input type="checkbox" name="{{ field.html_name }}-clear" id="{{ field.html_name }}-clear_id"
+             data-clear="{{ preview }}">
+      Quitar
+    </label>
+  </div>
+  {% endif %}
+
+  {% for e in field.errors %}<p class="ajs-error">{{ e }}</p>{% endfor %}
+  {% if field.help_text %}<small id="{{ field.id_for_label }}_ayuda" class="ajs-visually-hidden">{{ field.help_text }}</small>{% endif %}
+</div>

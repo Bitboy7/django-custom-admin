@@ -146,18 +146,29 @@ class VentasAuthTests(BaseSecurityTest):
 
 
 class HardeningTests(BaseSecurityTest):
-    """Auditoría de seguridad dic-2026: CSS del topbar, ZIP bombs, detalle del asistente."""
+    """Auditoría de seguridad dic-2026: fondo del login, ZIP bombs, detalle del asistente."""
 
-    def test_css_topbar_neutraliza_cierre_de_style(self):
+    def test_fondo_login_url_no_puede_cerrar_url_ni_style(self):
         from auditoria.models import SiteConfiguration
-        cfg = SiteConfiguration(custom_topbar_css='a{} </style><script>x</script>')
-        self.assertNotIn('<', cfg.custom_topbar_css_safe)
+        cfg = SiteConfiguration(
+            login_background_url="https://x.test/a.jpg');}</style><script>x</script>"
+        )
+        css = cfg.login_background_css_url
+        for caracter in "'\"()<>\\ ":
+            self.assertNotIn(caracter, css)
 
-    def test_css_topbar_rechaza_menor_que_en_clean(self):
+    def test_fondo_login_rechaza_url_sin_https(self):
         from django.core.exceptions import ValidationError
         from auditoria.models import SiteConfiguration
+        cfg = SiteConfiguration(login_background_url='http://x.test/a.jpg')
         with self.assertRaises(ValidationError):
-            SiteConfiguration(custom_topbar_css='</style>').clean()
+            cfg.clean()
+        self.assertEqual(cfg.login_background_css_url, '')
+
+    def test_fondo_login_url_https_se_usa(self):
+        from auditoria.models import SiteConfiguration
+        cfg = SiteConfiguration(login_background_url='https://x.test/fondo.jpg?v=1&w=2')
+        self.assertEqual(cfg.login_background_css_url, 'https://x.test/fondo.jpg?v=1&w=2')
 
     def test_extraer_archivos_rechaza_zip_demasiado_grande(self):
         import io, zipfile
